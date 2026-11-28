@@ -4,25 +4,17 @@ import { useStorage } from '../hooks/useStorage';
 import { useToast } from '../components/toastContext';
 import { 
   ArrowLeft, Play, Settings as SettingsIcon, 
-  FlipHorizontal, Sun, Moon, Layout, Save, Timer,
-  AlignCenter, AlignJustify, AlignLeft, AlignRight
+  FlipHorizontal, Sun, Moon, Layout, Save, Timer
 } from 'lucide-react';
-import type { TeleprompterSettings, TeleprompterTextAlign } from '../types';
+import type { TeleprompterSettings } from '../types';
 import DBELogo from '../components/DBELogo';
 import TeleprompterReader from '../components/teleprompter/TeleprompterReader';
-
-const DEFAULT_SETTINGS: TeleprompterSettings = {
-  speed: 2,
-  fontSize: 48,
-  lineHeight: 1.5,
-  width: 80,
-  isMirrored: false,
-  enableCountdown: true,
-  textAlign: 'center',
-  theme: 'dark',
-  bgColor: '#000000',
-  textColor: '#ffffff',
-};
+import {
+  DEFAULT_TELEPROMPTER_SETTINGS,
+  TELEPROMPTER_ALIGNMENT_OPTIONS,
+  readStoredTeleprompterSettings,
+  saveStoredTeleprompterSettings,
+} from '../constants/teleprompter';
 
 const PRESETS = {
   curto: { speed: 3, fontSize: 56, lineHeight: 1.2 },
@@ -31,26 +23,10 @@ const PRESETS = {
   podcast: { speed: 1.2, fontSize: 38, lineHeight: 1.8 },
 };
 
-const ALIGNMENT_OPTIONS: Array<{ value: TeleprompterTextAlign; label: string; icon: React.ElementType }> = [
-  { value: 'center', label: 'Centralizado', icon: AlignCenter },
-  { value: 'justify', label: 'Justificado', icon: AlignJustify },
-  { value: 'left', label: 'Esquerda', icon: AlignLeft },
-  { value: 'right', label: 'Direita', icon: AlignRight },
-];
-
 interface CustomPreset {
   name: string;
   settings: TeleprompterSettings;
 }
-
-const readStoredSettings = (): TeleprompterSettings => {
-  try {
-    const stored = localStorage.getItem('dbe_tp_settings');
-    return stored ? { ...DEFAULT_SETTINGS, ...JSON.parse(stored) } : DEFAULT_SETTINGS;
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
-};
 
 const Teleprompter: React.FC = () => {
   const { id } = useParams();
@@ -60,8 +36,9 @@ const Teleprompter: React.FC = () => {
 
   const [selectedPresentationId, setSelectedPresentationId] = useState(id || '');
   const [selectedScriptId, setSelectedScriptId] = useState<string>('all');
+  const [showArchived, setShowArchived] = useState(false);
   const [isStarted, setIsStarted] = useState(false);
-  const [settings, setSettings] = useState<TeleprompterSettings>(readStoredSettings);
+  const [settings, setSettings] = useState<TeleprompterSettings>(readStoredTeleprompterSettings);
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>(() => {
     try {
       const stored = localStorage.getItem('dbe_tp_custom_presets');
@@ -75,7 +52,7 @@ const Teleprompter: React.FC = () => {
   const presentation = presentations.find(p => p.id === selectedPresentationId);
 
   useEffect(() => {
-    localStorage.setItem('dbe_tp_settings', JSON.stringify(settings));
+    saveStoredTeleprompterSettings(settings);
   }, [settings]);
 
   const getCombinedText = () => {
@@ -102,7 +79,7 @@ const Teleprompter: React.FC = () => {
   };
 
   const applyCustomPreset = (preset: CustomPreset) => {
-    setSettings({ ...DEFAULT_SETTINGS, ...preset.settings });
+    setSettings({ ...DEFAULT_TELEPROMPTER_SETTINGS, ...preset.settings });
     showToast(`Preset "${preset.name}" aplicado`, 'success');
   };
 
@@ -134,10 +111,21 @@ const Teleprompter: React.FC = () => {
         {/* Seleção e Preview */}
         <div className="lg:col-span-2 space-y-6">
           <section className="card p-6">
-            <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <Layout size={20} className="text-dbe-blue" />
-              Seleção de Conteúdo
-            </h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-bold flex items-center gap-2">
+                <Layout size={20} className="text-dbe-blue" />
+                Seleção de Conteúdo
+              </h2>
+              <label className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={e => setShowArchived(e.target.checked)}
+                  className="accent-dbe-blue"
+                />
+                Incluir arquivadas
+              </label>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="label">Campanha</label>
@@ -150,8 +138,10 @@ const Teleprompter: React.FC = () => {
                   }}
                 >
                   <option value="">Selecione uma campanha...</option>
-                  {presentations.map(p => (
-                    <option key={p.id} value={p.id}>{p.clientName} - {p.title}</option>
+                  {presentations
+                    .filter(p => showArchived || !p.archivedAt || p.id === selectedPresentationId)
+                    .map(p => (
+                    <option key={p.id} value={p.id}>{p.clientName} - {p.title}{p.archivedAt ? ' (Arquivada)' : ''}</option>
                   ))}
                 </select>
               </div>
@@ -307,7 +297,7 @@ const Teleprompter: React.FC = () => {
               <div>
                 <label className="label mb-3">Alinhamento do texto</label>
                 <div className="grid grid-cols-2 gap-2">
-                  {ALIGNMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
+                  {TELEPROMPTER_ALIGNMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
                     <button
                       key={value}
                       onClick={() => setSettings({...settings, textAlign: value})}

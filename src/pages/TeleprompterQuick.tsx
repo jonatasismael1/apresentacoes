@@ -2,51 +2,27 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Play, ChevronUp, ChevronDown, Minus, Plus,
-  FlipHorizontal, Timer, AlignCenter, AlignJustify, AlignLeft, AlignRight
+  FlipHorizontal, Timer, Sun, Moon
 } from 'lucide-react';
 import DBELogo from '../components/DBELogo';
 import TeleprompterReader from '../components/teleprompter/TeleprompterReader';
-import type { TeleprompterSettings, TeleprompterTextAlign } from '../types';
-
-const DEFAULT_SETTINGS: TeleprompterSettings = {
-  speed: 2,
-  fontSize: 48,
-  lineHeight: 1.5,
-  width: 80,
-  isMirrored: false,
-  enableCountdown: true,
-  textAlign: 'center',
-  theme: 'dark',
-  bgColor: '#000000',
-  textColor: '#ffffff',
-};
-
-const ALIGNMENT_OPTIONS: Array<{ value: TeleprompterTextAlign; label: string; icon: React.ElementType }> = [
-  { value: 'center', label: 'Centro', icon: AlignCenter },
-  { value: 'justify', label: 'Justificado', icon: AlignJustify },
-  { value: 'left', label: 'Esquerda', icon: AlignLeft },
-  { value: 'right', label: 'Direita', icon: AlignRight },
-];
-
-const readStoredSettings = (): TeleprompterSettings => {
-  try {
-    const stored = localStorage.getItem('dbe_tp_settings');
-    return stored ? { ...DEFAULT_SETTINGS, ...JSON.parse(stored) } : DEFAULT_SETTINGS;
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
-};
+import type { TeleprompterSettings } from '../types';
+import {
+  TELEPROMPTER_ALIGNMENT_OPTIONS,
+  readStoredTeleprompterSettings,
+  saveStoredTeleprompterSettings,
+} from '../constants/teleprompter';
 
 const TeleprompterQuick: React.FC = () => {
   const navigate = useNavigate();
   const [text, setText] = useState('');
   const [isStarted, setIsStarted] = useState(false);
-  const [settings, setSettings] = useState<TeleprompterSettings>(readStoredSettings);
+  const [settings, setSettings] = useState<TeleprompterSettings>(readStoredTeleprompterSettings);
 
   const updateSetting = <K extends keyof TeleprompterSettings>(key: K, value: TeleprompterSettings[K]) => {
     setSettings(prev => {
       const next = { ...prev, [key]: value };
-      localStorage.setItem('dbe_tp_settings', JSON.stringify(next));
+      saveStoredTeleprompterSettings(next);
       return next;
     });
   };
@@ -60,7 +36,7 @@ const TeleprompterQuick: React.FC = () => {
         updateSettings={(newSettings) => {
           const updated = { ...settings, ...newSettings };
           setSettings(updated);
-          localStorage.setItem('dbe_tp_settings', JSON.stringify(updated));
+          saveStoredTeleprompterSettings(updated);
         }}
         autoStart
       />
@@ -155,20 +131,60 @@ const TeleprompterQuick: React.FC = () => {
           </div>
 
           <div className="mt-4">
+            <div className="flex justify-between mb-1">
+              <p className="text-xs text-zinc-400 font-medium">Largura do texto</p>
+              <span className="text-xs font-bold text-dbe-blue">{settings.width}%</span>
+            </div>
+            <input
+              type="range"
+              min="30"
+              max="100"
+              value={settings.width}
+              onChange={(e) => updateSetting('width', parseInt(e.target.value, 10))}
+              className="w-full accent-dbe-blue"
+            />
+          </div>
+
+          <div className="mt-4">
             <p className="text-xs text-zinc-400 font-medium mb-2">Alinhamento do texto</p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {ALIGNMENT_OPTIONS.map(({ value, label, icon: Icon }) => (
+              {TELEPROMPTER_ALIGNMENT_OPTIONS.map(({ value, shortLabel, icon: Icon }) => (
                 <button
                   key={value}
                   onClick={() => updateSetting('textAlign', value)}
                   className={`flex items-center justify-center gap-2 p-2 rounded-lg border transition-all text-xs font-bold ${settings.textAlign === value ? 'border-dbe-blue bg-dbe-blue/10 text-dbe-blue' : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'}`}
-                  title={label}
+                  title={shortLabel}
                 >
                   <Icon size={14} />
-                  {label}
+                  {shortLabel}
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="flex gap-2 mt-4">
+            <button
+              onClick={() => {
+                const updated = { ...settings, theme: 'dark' as const, bgColor: '#000000', textColor: '#ffffff' };
+                setSettings(updated);
+                saveStoredTeleprompterSettings(updated);
+              }}
+              className={`flex-1 flex items-center justify-center gap-2 p-2 rounded-lg border transition-all text-xs font-bold ${settings.theme === 'dark' ? 'border-dbe-blue bg-dbe-blue/10 text-dbe-blue' : 'border-zinc-800 bg-zinc-900 text-zinc-400'}`}
+            >
+              <Moon size={14} />
+              Escuro
+            </button>
+            <button
+              onClick={() => {
+                const updated = { ...settings, theme: 'light' as const, bgColor: '#ffffff', textColor: '#000000' };
+                setSettings(updated);
+                saveStoredTeleprompterSettings(updated);
+              }}
+              className={`flex-1 flex items-center justify-center gap-2 p-2 rounded-lg border transition-all text-xs font-bold ${settings.theme === 'light' ? 'border-dbe-blue bg-dbe-blue/10 text-dbe-blue' : 'border-zinc-800 bg-zinc-900 text-zinc-400'}`}
+            >
+              <Sun size={14} />
+              Claro
+            </button>
           </div>
 
           {/* Preview mini */}

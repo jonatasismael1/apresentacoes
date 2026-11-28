@@ -1,25 +1,28 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useStorage } from '../hooks/useStorage';
 import { useToast } from '../components/toastContext';
-import type { ApprovalStatus, Presentation, Script } from '../types';
+import type { ApprovalStatus, ClientProfile, Presentation, Script } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { 
   ArrowLeft, Save, Plus, Trash2, 
   Copy, Layout, Eye, Settings, GripVertical, FileText, ChevronDown, ChevronRight,
-  CheckCircle, AlertTriangle, BookOpen, UserPlus, History
+  CheckCircle, AlertTriangle, BookOpen, UserPlus, History, Building2, ChevronsUpDown
 } from 'lucide-react';
 import LogoUpload from '../components/LogoUpload';
 import PresentationPreview from '../components/PresentationPreview';
 import BulkImportModal from '../components/BulkImportModal';
+import ClientsModal from '../components/ClientsModal';
 import { motion, AnimatePresence } from 'framer-motion';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import type { DropResult } from '@hello-pangea/dnd';
 import { SCRIPT_TEMPLATES } from '../constants/scriptTemplates';
 import { PRESENTATION_STATUSES } from '../constants/presentationStatus';
+import { FORMAT_OPTIONS, THEME_OPTIONS, TONE_OPTIONS } from '../constants/scriptOptions';
 
 const Editor: React.FC = () => {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const {
     presentations,
@@ -27,6 +30,8 @@ const Editor: React.FC = () => {
     getPresentation,
     savePresentation,
     savePresentationDraft,
+    saveClientProfile,
+    deleteClientProfile,
     createClientProfileFromPresentation,
   } = useStorage();
   const { showToast } = useToast();
@@ -35,6 +40,7 @@ const Editor: React.FC = () => {
   const saveStateTimerRef = useRef<number | null>(null);
   const lastSavedFingerprintRef = useRef('');
   const latestFormDataRef = useRef<Presentation | null>(null);
+  const scriptRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const [isLoading, setIsLoading] = useState(!!id);
   const [formData, setFormData] = useState<Presentation>({
@@ -43,9 +49,10 @@ const Editor: React.FC = () => {
     clientSegment: '',
     title: '',
     objective: '',
-    format: '',
+    format: 'Reels',
     responsible: '',
     date: new Date().toLocaleDateString('pt-BR'),
+    primaryColor: '#0090D0',
     scripts: [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -57,11 +64,33 @@ const Editor: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'dados' | 'roteiros'>('dados');
   const [showPreview, setShowPreview] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
   const [showBulkImport, setShowBulkImport] = useState(false);
+  const [showClientsModal, setShowClientsModal] = useState(false);
+  const [showClientDetails, setShowClientDetails] = useState(true);
+  const [customFormatMode, setCustomFormatMode] = useState(false);
 
   const [saveState, setSaveState] = useState<'idle' | 'local' | 'syncing' | 'synced'>('idle');
   const [collapsedScripts, setCollapsedScripts] = useState<Set<string>>(new Set());
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [showScriptNav, setShowScriptNav] = useState(false);
+
+  const segmentSuggestions = useMemo(() => (
+    Array.from(new Set([
+      ...clientProfiles.map(c => c.segment),
+      ...presentations.map(p => p.clientSegment),
+    ].filter(Boolean))).sort()
+  ), [clientProfiles, presentations]);
+
+  const responsibleSuggestions = useMemo(() => (
+    Array.from(new Set([
+      ...clientProfiles.map(c => c.defaultResponsible || ''),
+      ...presentations.map(p => p.responsible),
+    ].filter(Boolean))).sort()
+  ), [clientProfiles, presentations]);
+
+  const selectedProfile = useMemo(
+    () => clientProfiles.find(c => c.id === formData.clientProfileId),
+    [clientProfiles, formData.clientProfileId],
+  );
 
   useEffect(() => {
     if (id && !hasLoaded.current) {
@@ -69,24 +98,43 @@ const Editor: React.FC = () => {
       if (existing) {
         const loadTimer = window.setTimeout(() => {
           setFormData(existing);
+          setCustomFormatMode(
+            Boolean(existing.format) && !(FORMAT_OPTIONS as readonly string[]).includes(existing.format)
+          );
+          if (existing.clientProfileId) setShowClientDetails(false);
           lastSavedFingerprintRef.current = getDraftFingerprint(existing);
           hasLoaded.current = true;
           setIsLoading(false);
         }, 0);
         return () => window.clearTimeout(loadTimer);
       } else if (presentations.length > 0) {
-        // Se a lista já carregou e não achou, para de carregar
         const stopTimer = window.setTimeout(() => setIsLoading(false), 0);
         return () => window.clearTimeout(stopTimer);
       }
-    } else {
+    } else if (!id && !hasLoaded.current) {
+      const clientIdParam = searchParams.get('clientId');
+      const preselected = clientIdParam ? clientProfiles.find(c => c.id === clientIdParam) : undefined;
       const newTimer = window.setTimeout(() => {
+        if (preselected) {
+          setFormData(prev => ({
+            ...prev,
+            clientProfileId: preselected.id,
+            clientName: preselected.name,
+            clientSegment: preselected.segment,
+            clientLogo: preselected.logo || prev.clientLogo,
+            primaryColor: preselected.primaryColor || prev.primaryColor,
+            secondaryColor: preselected.secondaryColor || prev.secondaryColor,
+            format: preselected.defaultFormat || prev.format || 'Reels',
+            responsible: preselected.defaultResponsible || prev.responsible,
+          }));
+          setShowClientDetails(false);
+        }
         setIsLoading(false);
         hasLoaded.current = true;
       }, 0);
       return () => window.clearTimeout(newTimer);
     }
-  }, [id, getPresentation, presentations.length]);
+  }, [id, getPresentation, presentations.length, searchParams, clientProfiles]);
 
   const validation = {
     clientName: !formData.clientName.trim(),
@@ -209,8 +257,8 @@ const Editor: React.FC = () => {
       id: uuidv4(),
       title: '',
       theme: '',
-      audience: '',
-      tone: '',
+      audience: selectedProfile?.defaultAudience || '',
+      tone: selectedProfile?.tone || '',
       hook: '',
       development: '',
       cta: '',
@@ -280,9 +328,27 @@ const Editor: React.FC = () => {
     });
   };
 
-  const applyClientProfile = (profileId: string) => {
-    const profile = clientProfiles.find(item => item.id === profileId);
-    if (!profile) return;
+  const scrollToScript = (scriptId: string) => {
+    setCollapsedScripts(prev => {
+      if (!prev.has(scriptId)) return prev;
+      const next = new Set(prev);
+      next.delete(scriptId);
+      return next;
+    });
+    window.setTimeout(() => {
+      scriptRefs.current[scriptId]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
+  };
+
+  const toggleAllScripts = () => {
+    if (collapsedScripts.size === formData.scripts.length) {
+      setCollapsedScripts(new Set());
+    } else {
+      setCollapsedScripts(new Set(formData.scripts.map(s => s.id)));
+    }
+  };
+
+  const applyClientProfileObject = (profile: ClientProfile) => {
     setFormData(prev => ({
       ...prev,
       clientProfileId: profile.id,
@@ -291,17 +357,35 @@ const Editor: React.FC = () => {
       clientLogo: profile.logo || prev.clientLogo,
       primaryColor: profile.primaryColor || prev.primaryColor,
       secondaryColor: profile.secondaryColor || prev.secondaryColor,
+      format: profile.defaultFormat || prev.format || 'Reels',
+      responsible: profile.defaultResponsible || prev.responsible,
     }));
+    setCustomFormatMode(
+      Boolean(profile.defaultFormat) && !(FORMAT_OPTIONS as readonly string[]).includes(profile.defaultFormat || '')
+    );
+    setShowClientDetails(false);
   };
 
-  const saveClientProfile = () => {
+  const applyClientProfile = (profileId: string) => {
+    if (!profileId) {
+      setFormData(prev => ({ ...prev, clientProfileId: undefined }));
+      setShowClientDetails(true);
+      return;
+    }
+    const profile = clientProfiles.find(item => item.id === profileId);
+    if (!profile) return;
+    applyClientProfileObject(profile);
+  };
+
+  const saveClientProfileFromEditor = () => {
     if (!formData.clientName.trim()) {
       showToast('Informe o nome do cliente antes de salvar o perfil.', 'error');
       return;
     }
     const profile = createClientProfileFromPresentation(formData);
     setFormData(prev => ({ ...prev, clientProfileId: profile.id }));
-    showToast('Perfil de cliente salvo.', 'success');
+    setShowClientDetails(false);
+    showToast('Perfil de cliente salvo e sincronizado.', 'success');
   };
 
   const handleBulkImport = (newScripts: Script[]) => {
@@ -352,19 +436,13 @@ const Editor: React.FC = () => {
             <span className="hidden sm:inline">Importar</span>
           </button>
           <button 
-            onClick={() => setShowPreview(!showPreview)} 
-            className={`btn-secondary hidden lg:flex ${showPreview ? 'bg-dbe-blue/20 text-dbe-blue' : ''}`}
+            onClick={() => setShowPreview(prev => !prev)} 
+            className={`btn-secondary px-3 ${showPreview ? 'bg-dbe-blue/20 text-dbe-blue' : ''}`}
+            title={showPreview ? 'Ocultar preview' : 'Ver preview'}
           >
-            <Eye size={18} />
-            Preview
-          </button>
-          <button
-            onClick={() => setShowPreview(prev => !prev)}
-            className={`btn-secondary px-3 lg:hidden ${showPreview ? 'bg-dbe-blue/20 text-dbe-blue' : ''}`}
-            title={showPreview ? 'Editar roteiros' : 'Ver preview'}
-          >
-            {showPreview ? <Settings size={18} /> : <Eye size={18} />}
-            <span className="hidden sm:inline">{showPreview ? 'Editar' : 'Preview'}</span>
+            {showPreview ? <Settings size={18} className="lg:hidden" /> : <Eye size={18} className="lg:hidden" />}
+            <Eye size={18} className="hidden lg:block" />
+            <span className="hidden sm:inline">{showPreview ? 'Preview' : 'Preview'}</span>
           </button>
           <button onClick={() => navigate(`/visualizar/${formData.id}`)} className="btn-secondary hidden sm:flex" disabled={!id}>
             <Layout size={18} />
@@ -398,72 +476,145 @@ const Editor: React.FC = () => {
           <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
             {activeTab === 'dados' ? (
               <div className="space-y-6">
-                <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-2 text-sm font-bold">
-                      {missingFields.length === 0 ? <CheckCircle size={16} className="text-dbe-green" /> : <AlertTriangle size={16} className="text-yellow-400" />}
-                      Progresso da apresentação
-                    </div>
-                    <span className="text-xs text-zinc-500">{completedItems}/4</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
-                    <div className="h-full bg-dbe-blue transition-all" style={{ width: `${(completedItems / 4) * 100}%` }} />
-                  </div>
-                  {missingFields.length > 0 && (
-                    <p className="text-xs text-zinc-500 mt-2">Faltando: {missingFields.join(', ')}.</p>
-                  )}
+                <div className="flex items-center justify-between text-xs px-3 py-2 rounded-lg border border-zinc-800 bg-zinc-950">
+                  <span className="flex items-center gap-2 text-zinc-400">
+                    {missingFields.length === 0 ? <CheckCircle size={14} className="text-dbe-green" /> : <AlertTriangle size={14} className="text-yellow-400" />}
+                    {missingFields.length === 0 ? 'Apresentação pronta' : `Faltando: ${missingFields.join(', ')}`}
+                  </span>
+                  <span className="font-bold text-zinc-500">{completedItems}/4</span>
                 </div>
 
-                <div className="space-y-3">
-                  <label className="label">Perfil do cliente</label>
+                {/* Bloco 1: Cliente e Identidade */}
+                <section className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">1. Cliente e Identidade</h2>
+                    <button
+                      type="button"
+                      onClick={() => setShowClientsModal(true)}
+                      className="text-xs font-bold text-dbe-blue hover:text-white flex items-center gap-1"
+                    >
+                      <Building2 size={13} />
+                      Organizar clientes
+                    </button>
+                  </div>
+
                   <div className="flex gap-2">
                     <select
                       value={formData.clientProfileId || ''}
                       onChange={event => applyClientProfile(event.target.value)}
-                      className="input-field flex-1"
+                      className="input-field flex-1 text-sm"
                     >
-                      <option value="">Selecionar perfil salvo...</option>
+                      <option value="">Selecionar cliente salvo...</option>
                       {clientProfiles.map(profile => (
                         <option key={profile.id} value={profile.id}>{profile.name}</option>
                       ))}
                     </select>
-                    <button onClick={saveClientProfile} className="btn-secondary px-3" title="Salvar perfil do cliente">
+                    <button
+                      type="button"
+                      onClick={saveClientProfileFromEditor}
+                      className="btn-secondary px-3"
+                      title="Salvar dados atuais como perfil de cliente"
+                    >
                       <UserPlus size={16} />
                     </button>
                   </div>
-                </div>
 
-                <div className="space-y-4">
-                  <label className="label">Logo do Cliente (Opcional)</label>
-                  <LogoUpload 
-                    label="Subir Logo Cliente" 
-                    value={formData.clientLogo || ''} 
-                    onChange={(val) => setFormData(p => ({ ...p, clientLogo: val }))} 
-                  />
-                </div>
+                  {formData.clientProfileId && !showClientDetails ? (
+                    <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-zinc-900 border border-zinc-800">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {formData.clientLogo ? (
+                          <img src={formData.clientLogo} alt={formData.clientName} className="w-9 h-9 rounded object-contain bg-black p-0.5 shrink-0" />
+                        ) : (
+                          <div className="w-9 h-9 rounded flex items-center justify-center font-bold text-xs text-white shrink-0" style={{ backgroundColor: formData.primaryColor || '#0090D0' }}>
+                            {(formData.clientName || 'CL').slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-white truncate">{formData.clientName || 'Cliente'}</p>
+                          <p className="text-xs text-zinc-500 truncate">{formData.clientSegment || 'Sem segmento'}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowClientDetails(true)}
+                        className="text-xs text-dbe-blue hover:text-white shrink-0 font-medium"
+                      >
+                        Editar dados
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {formData.clientProfileId && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setShowClientDetails(false)}
+                            className="text-xs text-zinc-500 hover:text-white"
+                          >
+                            Recolher dados do cliente
+                          </button>
+                        </div>
+                      )}
+                      <div>
+                        <label className="label">Logo do Cliente (Opcional)</label>
+                        <LogoUpload 
+                          label="Subir Logo Cliente" 
+                          value={formData.clientLogo || ''} 
+                          onChange={(val) => setFormData(p => ({ ...p, clientLogo: val }))} 
+                        />
+                      </div>
+                      <div className="group">
+                        <label className="label">Nome do Cliente</label>
+                        <input 
+                          name="clientName"
+                          value={formData.clientName}
+                          onChange={handleInputChange}
+                          className={`input-field ${validation.clientName ? 'border-red-500/50' : ''}`}
+                          placeholder="Ex: Coca-Cola"
+                        />
+                        {validation.clientName && <p className="text-xs text-red-400 mt-1">Nome do cliente é obrigatório.</p>}
+                      </div>
+                      <div className="group">
+                        <label className="label">Segmento</label>
+                        <input 
+                          name="clientSegment"
+                          list="dbe-segment-suggestions"
+                          value={formData.clientSegment}
+                          onChange={handleInputChange}
+                          className="input-field"
+                          placeholder="Ex: Bebidas / Varejo"
+                        />
+                        <datalist id="dbe-segment-suggestions">
+                          {segmentSuggestions.map(seg => <option key={seg} value={seg} />)}
+                        </datalist>
+                      </div>
+                      <div className="group">
+                        <label className="label">Cor do Cliente (Primária)</label>
+                        <div className="flex gap-3">
+                          <input 
+                            type="color"
+                            name="primaryColor"
+                            value={formData.primaryColor || '#0090D0'}
+                            onChange={handleInputChange}
+                            className="h-10 w-20 bg-transparent border-none cursor-pointer"
+                          />
+                          <input 
+                            type="text"
+                            name="primaryColor"
+                            value={formData.primaryColor || '#0090D0'}
+                            onChange={handleInputChange}
+                            className="input-field flex-1"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
 
-                <div className="space-y-4">
-                  <div className="group">
-                    <label className="label">Nome do Cliente</label>
-                    <input 
-                      name="clientName"
-                      value={formData.clientName}
-                      onChange={handleInputChange}
-                      className={`input-field ${validation.clientName ? 'border-red-500/50' : ''}`}
-                      placeholder="Ex: Coca-Cola"
-                    />
-                    {validation.clientName && <p className="text-xs text-red-400 mt-1">Nome do cliente é obrigatório.</p>}
-                  </div>
-                  <div className="group">
-                    <label className="label">Segmento</label>
-                    <input 
-                      name="clientSegment"
-                      value={formData.clientSegment}
-                      onChange={handleInputChange}
-                      className="input-field"
-                      placeholder="Ex: Bebidas / Varejo"
-                    />
-                  </div>
+                {/* Bloco 2: Campanha e Formato */}
+                <section className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-4">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400">2. Campanha e Formato</h2>
+
                   <div className="group">
                     <label className="label">Título da Apresentação</label>
                     <input 
@@ -475,26 +626,78 @@ const Editor: React.FC = () => {
                     />
                     {validation.title && <p className="text-xs text-red-400 mt-1">Título é obrigatório.</p>}
                   </div>
+
                   <div className="group">
                     <label className="label">Objetivo da Campanha</label>
                     <textarea 
                       name="objective"
                       value={formData.objective}
                       onChange={handleInputChange}
-                      className="input-field min-h-[100px]"
+                      className="input-field min-h-[90px]"
                       placeholder="Qual o objetivo principal?"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="group">
-                      <label className="label">Formato</label>
+
+                  <div className="group">
+                    <label className="label">Formato</label>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {FORMAT_OPTIONS.map(fmt => {
+                        const isSelected = !customFormatMode && formData.format === fmt;
+                        return (
+                          <button
+                            type="button"
+                            key={fmt}
+                            onClick={() => {
+                              setCustomFormatMode(false);
+                              setFormData(p => ({ ...p, format: fmt }));
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                              isSelected
+                                ? 'border-dbe-blue bg-dbe-blue/15 text-dbe-blue'
+                                : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            {fmt}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setCustomFormatMode(true)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                          customFormatMode
+                            ? 'border-dbe-blue bg-dbe-blue/15 text-dbe-blue'
+                            : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        Outro
+                      </button>
+                    </div>
+                    {customFormatMode && (
                       <input 
                         name="format"
                         value={formData.format}
                         onChange={handleInputChange}
-                        className="input-field"
-                        placeholder="Ex: Reels"
+                        className="input-field text-sm"
+                        placeholder="Digite o formato personalizado"
                       />
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="group">
+                      <label className="label">Responsável DBE</label>
+                      <input 
+                        name="responsible"
+                        list="dbe-responsible-suggestions"
+                        value={formData.responsible}
+                        onChange={handleInputChange}
+                        className="input-field"
+                        placeholder="Nome do consultor"
+                      />
+                      <datalist id="dbe-responsible-suggestions">
+                        {responsibleSuggestions.map(resp => <option key={resp} value={resp} />)}
+                      </datalist>
                     </div>
                     <div className="group">
                       <label className="label">Data</label>
@@ -506,52 +709,24 @@ const Editor: React.FC = () => {
                       />
                     </div>
                   </div>
-                  <div className="group">
-                    <label className="label">Responsável DBE</label>
-                    <input 
-                      name="responsible"
-                      value={formData.responsible}
-                      onChange={handleInputChange}
-                      className="input-field"
-                      placeholder="Nome do consultor"
-                    />
-                  </div>
-                  <div className="group">
-                    <label className="label">Cor do Cliente (Primária)</label>
-                    <div className="flex gap-3">
-                      <input 
-                        type="color"
-                        name="primaryColor"
-                        value={formData.primaryColor || '#0047FF'}
-                        onChange={handleInputChange}
-                        className="h-10 w-20 bg-transparent border-none cursor-pointer"
-                      />
-                      <input 
-                        type="text"
-                        name="primaryColor"
-                        value={formData.primaryColor || '#0047FF'}
-                        onChange={handleInputChange}
-                        className="input-field flex-1"
-                      />
+                </section>
+
+                {formData.history && formData.history.length > 0 && (
+                  <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+                    <div className="flex items-center gap-2 text-sm font-bold mb-3">
+                      <History size={16} className="text-dbe-blue" />
+                      Histórico de versões
+                    </div>
+                    <div className="space-y-2 max-h-40 overflow-y-auto">
+                      {formData.history.slice(0, 6).map(version => (
+                        <div key={version.id} className="flex items-center justify-between text-xs border border-zinc-800 rounded-lg p-2">
+                          <span className="text-zinc-300">{version.label}</span>
+                          <span className="text-zinc-500">{new Date(version.createdAt).toLocaleString('pt-BR')}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
-                  {formData.history && formData.history.length > 0 && (
-                    <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-                      <div className="flex items-center gap-2 text-sm font-bold mb-3">
-                        <History size={16} className="text-dbe-blue" />
-                        Histórico de versões
-                      </div>
-                      <div className="space-y-2 max-h-40 overflow-y-auto">
-                        {formData.history.slice(0, 6).map(version => (
-                          <div key={version.id} className="flex items-center justify-between text-xs border border-zinc-800 rounded-lg p-2">
-                            <span className="text-zinc-300">{version.label}</span>
-                            <span className="text-zinc-500">{new Date(version.createdAt).toLocaleString('pt-BR')}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                )}
               </div>
             ) : (
               <div className="space-y-6">
@@ -579,13 +754,23 @@ const Editor: React.FC = () => {
 
                 {formData.scripts.length > 0 && (
                   <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-2">Navegação dos roteiros</p>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">Navegação dos roteiros</p>
+                      <button
+                        type="button"
+                        onClick={toggleAllScripts}
+                        className="text-[11px] font-bold text-dbe-blue hover:text-white flex items-center gap-1"
+                      >
+                        <ChevronsUpDown size={13} />
+                        {collapsedScripts.size === formData.scripts.length ? 'Expandir todos' : 'Recolher todos'}
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setShowScriptNav(prev => !prev)}
                       className="mb-2 w-full flex items-center justify-between rounded-lg border border-zinc-800 px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-zinc-400"
                     >
-                      <span>{showScriptNav ? 'Ocultar lista' : 'Mostrar lista'}</span>
+                      <span>{showScriptNav ? 'Ocultar lista' : 'Ir para roteiro'}</span>
                       {showScriptNav ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                     </button>
                     {showScriptNav && (
@@ -593,11 +778,11 @@ const Editor: React.FC = () => {
                       {formData.scripts.map((script, index) => (
                         <button
                           key={script.id}
-                          onClick={() => toggleScriptCollapsed(script.id)}
+                          onClick={() => scrollToScript(script.id)}
                           className="w-full text-left px-3 py-2 rounded-lg hover:bg-zinc-900 text-xs text-zinc-300 flex items-center justify-between"
                         >
                           <span className="truncate">{index + 1}. {script.title || 'Sem título'}</span>
-                          {collapsedScripts.has(script.id) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                          <ChevronRight size={14} className="text-zinc-500 shrink-0" />
                         </button>
                       ))}
                     </div>
@@ -619,7 +804,10 @@ const Editor: React.FC = () => {
                             <Draggable key={script.id} draggableId={script.id} index={index}>
                               {(provided, snapshot) => (
                                 <motion.div 
-                                  ref={provided.innerRef}
+                                  ref={el => {
+                                    provided.innerRef(el);
+                                    scriptRefs.current[script.id] = el;
+                                  }}
                                   {...provided.draggableProps}
                                   initial={{ opacity: 0, height: 0 }}
                                   animate={{ opacity: 1, height: 'auto' }}
@@ -655,17 +843,25 @@ const Editor: React.FC = () => {
                                     <div className="grid grid-cols-2 gap-2">
                                       <input 
                                         placeholder="Tema" 
+                                        list="dbe-theme-options"
                                         className="input-field py-1 px-2 text-xs"
                                         value={script.theme}
                                         onChange={(e) => updateScript(script.id, { theme: e.target.value })}
                                       />
                                       <input 
                                         placeholder="Tonalidade" 
+                                        list="dbe-tone-options"
                                         className="input-field py-1 px-2 text-xs"
                                         value={script.tone}
                                         onChange={(e) => updateScript(script.id, { tone: e.target.value })}
                                       />
                                     </div>
+                                    <input 
+                                      placeholder="Público / Canal (Opcional)" 
+                                      className="input-field py-1 px-2 text-xs"
+                                      value={script.audience}
+                                      onChange={(e) => updateScript(script.id, { audience: e.target.value })}
+                                    />
                                     <textarea 
                                       placeholder="Gancho (Hook)" 
                                       className="input-field text-xs min-h-[60px]"
@@ -709,15 +905,10 @@ const Editor: React.FC = () => {
                 </DragDropContext>
                 
                 {formData.scripts.length > 0 && (
-                  <div className="flex gap-2">
-                    <button onClick={addScript} className="btn-secondary flex-1 py-3">
-                      <Plus size={18} />
-                      Adicionar Outro Roteiro
-                    </button>
-                    <button onClick={() => setShowBulkImport(true)} className="btn-secondary py-3 px-4" title="Importação em Massa">
-                      <FileText size={18} />
-                    </button>
-                  </div>
+                  <button onClick={addScript} className="btn-secondary w-full py-3">
+                    <Plus size={18} />
+                    Adicionar Outro Roteiro
+                  </button>
                 )}
                 {formData.scripts.length === 0 && (
                   <div className="flex justify-end">
@@ -726,6 +917,12 @@ const Editor: React.FC = () => {
                     </button>
                   </div>
                 )}
+                <datalist id="dbe-theme-options">
+                  {THEME_OPTIONS.map(opt => <option key={opt} value={opt} />)}
+                </datalist>
+                <datalist id="dbe-tone-options">
+                  {TONE_OPTIONS.map(opt => <option key={opt} value={opt} />)}
+                </datalist>
               </div>
             )}
           </div>
@@ -756,6 +953,15 @@ const Editor: React.FC = () => {
         onClose={() => setShowBulkImport(false)} 
         onImport={handleBulkImport} 
         templates={SCRIPT_TEMPLATES}
+      />
+
+      <ClientsModal
+        isOpen={showClientsModal}
+        onClose={() => setShowClientsModal(false)}
+        clients={clientProfiles}
+        onSaveClient={saveClientProfile}
+        onDeleteClient={deleteClientProfile}
+        onSelectClient={applyClientProfileObject}
       />
     </div>
   );

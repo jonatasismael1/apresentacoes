@@ -46,8 +46,13 @@ export interface ClientProfile {
   primaryColor?: string;
   secondaryColor?: string;
   tone?: string;
+  defaultFormat?: string;
+  defaultAudience?: string;
+  defaultResponsible?: string;
+  notes?: string;
   createdAt: string;
   updatedAt: string;
+  deletedAt?: string;
 }
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'pending' | 'error';

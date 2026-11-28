@@ -39,7 +39,7 @@ interface PreviewProps {
 }
 
 const PresentationPreview: React.FC<PreviewProps> = ({ data, isPrint = false }) => {
-  const primaryColor = data.primaryColor || '#0047FF';
+  const primaryColor = data.primaryColor || '#0090D0';
   
   return (
     <div className={`w-full mx-auto overflow-x-hidden ${isPrint ? 'bg-white text-black' : 'bg-zinc-950 text-white min-h-screen'}`}>

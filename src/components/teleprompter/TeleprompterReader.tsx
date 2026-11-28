@@ -15,6 +15,8 @@ interface Props {
   autoStart?: boolean;
 }
 
+const AUTO_HIDE_CONTROLS_MS = 3000;
+
 const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSettings, autoStart = false }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [scrollPos, setScrollPos] = useState(0);
@@ -29,6 +31,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
   const requestRef = useRef<number>(0);
   const lastTimeRef = useRef<number | null>(null);
   const countdownRef = useRef<number | null>(null);
+  const autoHideTimerRef = useRef<number | null>(null);
   const hasAutoStartedRef = useRef(false);
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
   const estimatedMinutes = Math.max(1, Math.ceil(wordCount / Math.max(90, 150 * Math.max(settings.speed, 0.5))));
@@ -71,6 +74,49 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+
+  // Auto-oculta controles 3s após dar play
+  useEffect(() => {
+    if (autoHideTimerRef.current !== null) {
+      window.clearTimeout(autoHideTimerRef.current);
+      autoHideTimerRef.current = null;
+    }
+
+    if (isPlaying) {
+      autoHideTimerRef.current = window.setTimeout(() => {
+        setShowControls(false);
+      }, AUTO_HIDE_CONTROLS_MS);
+    }
+
+    return () => {
+      if (autoHideTimerRef.current !== null) {
+        window.clearTimeout(autoHideTimerRef.current);
+        autoHideTimerRef.current = null;
+      }
+    };
+  }, [isPlaying]);
+
+  const pausePlayback = useCallback(() => {
+    setIsPlaying(false);
+    setShowControls(true);
+  }, []);
+
+  const handleToggleControls = useCallback(() => {
+    if (autoHideTimerRef.current !== null) {
+      window.clearTimeout(autoHideTimerRef.current);
+      autoHideTimerRef.current = null;
+    }
+
+    setShowControls(prev => {
+      const next = !prev;
+      if (next && isPlayingRef.current) {
+        autoHideTimerRef.current = window.setTimeout(() => {
+          setShowControls(false);
+        }, AUTO_HIDE_CONTROLS_MS);
+      }
+      return next;
+    });
+  }, []);
 
   // ─── Handlers para o controle Bluetooth ─────────────────────────────────────
   // Cima/baixo rolam o texto; esquerda/direita ajustam a velocidade.
@@ -130,12 +176,12 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
     }
 
     if (isPlayingRef.current) {
-      setIsPlaying(false);
+      pausePlayback();
       return;
     }
 
     startPlayback();
-  }, [cancelCountdown, countdown, startPlayback]);
+  }, [cancelCountdown, countdown, pausePlayback, startPlayback]);
 
   useEffect(() => {
     if (!autoStart || hasAutoStartedRef.current) return;
@@ -145,19 +191,8 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
 
   useEffect(() => () => cancelCountdown(), [cancelCountdown]);
 
-  // Integra o hook de teclas — controle Bluetooth em modo HID
-  useTeleprompterKeys({
-    active: true,
-    containerRef,
-    onScrollUp:        handleScrollUp,
-    onScrollDown:      handleScrollDown,
-    onSpeedDown:       handleSpeedDown,
-    onSpeedUp:         handleSpeedUp,
-    onTogglePlayPause: handleTogglePlay,
-  });
-
   // ─── Fullscreen ──────────────────────────────────────────────────────────────
-  const toggleFullscreen = async () => {
+  const toggleFullscreen = useCallback(async () => {
     try {
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen();
@@ -180,12 +215,30 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
     setScrollPos(0);
-    setIsPlaying(false);
-  };
+    pausePlayback();
+  }, [pausePlayback]);
+
+  const handleToggleMirror = useCallback(() => {
+    updateSettings({ isMirrored: !settingsRef.current.isMirrored });
+  }, [updateSettings]);
+
+  // Integra o hook de teclas — controle Bluetooth em modo HID e teclado
+  useTeleprompterKeys({
+    active: true,
+    containerRef,
+    onScrollUp:         handleScrollUp,
+    onScrollDown:       handleScrollDown,
+    onSpeedDown:        handleSpeedDown,
+    onSpeedUp:          handleSpeedUp,
+    onTogglePlayPause:  handleTogglePlay,
+    onReset:            handleReset,
+    onToggleMirror:     handleToggleMirror,
+    onToggleFullscreen: toggleFullscreen,
+  });
 
   const handleToggleRotation = () => {
     setIsRotatedCSS(!isRotatedCSS);
@@ -198,7 +251,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartY.current = e.touches[0].clientY;
     initialScrollPos.current = scrollPos;
-    setIsPlaying(false);
+    pausePlayback();
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -232,7 +285,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
         <div className="h-full bg-dbe-blue transition-all" style={{ width: `${progress}%` }} />
       </div>
 
-      <div className="absolute top-4 left-4 z-20 flex gap-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+      <div className={`absolute top-4 left-4 z-20 flex gap-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400 transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
         <span className="px-3 py-1 rounded-full bg-zinc-900/70 border border-zinc-800 backdrop-blur">
           {estimatedMinutes} min estimado
         </span>
@@ -293,7 +346,6 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
         </div>
       </div>
 
-
       {/* Controles Flutuantes */}
       <AnimatePresence>
         {showControls && (
@@ -339,9 +391,8 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
 
               <div className="w-[1px] h-6 sm:h-8 bg-zinc-800 mx-0.5" />
 
-
               <button 
-                onClick={() => updateSettings({ isMirrored: !settings.isMirrored })}
+                onClick={handleToggleMirror}
                 className={`p-2 sm:p-3 rounded-full transition-colors ${settings.isMirrored ? 'text-dbe-blue bg-dbe-blue/10' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
                 title="Espelhar (M)"
               >
@@ -364,7 +415,6 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
                 <Smartphone size={18} className={isRotatedCSS ? 'rotate-90' : ''} />
               </button>
 
-
               <button 
                 onClick={onExit}
                 className="p-2 sm:p-3 hover:bg-red-500/20 hover:text-red-500 rounded-full transition-colors text-zinc-400"
@@ -383,8 +433,13 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
 
       {/* Botão de Visibilidade dos Controles */}
       <button 
-        onClick={() => setShowControls(!showControls)}
-        className="absolute bottom-4 right-4 sm:bottom-8 sm:right-8 p-4 bg-zinc-900/50 rounded-full text-zinc-500 hover:text-white transition-all z-20 backdrop-blur-md"
+        onClick={handleToggleControls}
+        className={`absolute bottom-4 right-4 sm:bottom-8 sm:right-8 p-4 rounded-full transition-all duration-300 z-20 backdrop-blur-md ${
+          showControls
+            ? 'bg-zinc-900/70 text-zinc-300 hover:text-white opacity-100'
+            : 'bg-zinc-900/20 text-zinc-500 opacity-15 hover:opacity-90'
+        }`}
+        title={showControls ? 'Ocultar controles' : 'Mostrar controles'}
       >
         {showControls ? <EyeOff size={24} /> : <Eye size={24} />}
       </button>

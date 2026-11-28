@@ -5,6 +5,7 @@ import { useToast } from '../components/toastContext';
 import {
   Archive,
   ArchiveRestore,
+  Building2,
   Copy,
   Edit2,
   Eye,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import DBELogo from '../components/DBELogo';
+import ClientsModal from '../components/ClientsModal';
 import type { ApprovalStatus, Presentation, SyncStatus } from '../types';
 import { PRESENTATION_STATUSES, PRESENTATION_STATUS_LABELS } from '../constants/presentationStatus';
 
@@ -39,11 +41,14 @@ const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const {
     presentations,
+    clientProfiles,
     archivePresentation,
     restorePresentation,
     deletePresentation,
     duplicatePresentation,
     updateApprovalStatus,
+    saveClientProfile,
+    deleteClientProfile,
     isLoading,
     syncError,
     syncStatusById,
@@ -53,13 +58,20 @@ const Dashboard: React.FC = () => {
   const { showToast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [clientFilter, setClientFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | ApprovalStatus>('all');
+  const [formatFilter, setFormatFilter] = useState('all');
   const [tab, setTab] = useState<DashboardTab>('active');
   const [viewMode, setViewMode] = useState<ViewMode>('cards');
   const [pendingArchive, setPendingArchive] = useState<Presentation | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Presentation | null>(null);
+  const [showClientsModal, setShowClientsModal] = useState(false);
 
   const clients = useMemo(() => (
     Array.from(new Set(presentations.map(item => item.clientName).filter(Boolean))).sort()
+  ), [presentations]);
+
+  const formats = useMemo(() => (
+    Array.from(new Set(presentations.map(item => item.format).filter(Boolean))).sort()
   ), [presentations]);
 
   const filtered = useMemo(() => {
@@ -67,12 +79,15 @@ const Dashboard: React.FC = () => {
     return presentations
       .filter(item => tab === 'archived' ? Boolean(item.archivedAt) : !item.archivedAt)
       .filter(item => clientFilter === 'all' || item.clientName === clientFilter)
+      .filter(item => statusFilter === 'all' || (item.approvalStatus || 'sent') === statusFilter)
+      .filter(item => formatFilter === 'all' || item.format === formatFilter)
       .filter(item => {
         if (!term) return true;
         const haystack = [
           item.clientName,
           item.title,
           item.clientSegment,
+          item.format,
           item.responsible,
           item.objective,
           ...item.scripts.flatMap(script => [script.title, script.theme, script.tone, script.cta]),
@@ -80,7 +95,7 @@ const Dashboard: React.FC = () => {
         return haystack.includes(term);
       })
       .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
-  }, [presentations, searchTerm, clientFilter, tab]);
+  }, [presentations, searchTerm, clientFilter, statusFilter, formatFilter, tab]);
 
   const handleArchive = (presentation: Presentation) => {
     archivePresentation(presentation.id);
@@ -134,6 +149,10 @@ const Dashboard: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <button onClick={() => setShowClientsModal(true)} className="btn-secondary text-sm px-3 py-2">
+            <Building2 size={16} />
+            <span>Clientes ({clientProfiles.length})</span>
+          </button>
           <button onClick={() => navigate('/teleprompter-rapido')} className="btn-secondary border border-dbe-blue/30 text-dbe-blue hover:bg-dbe-blue/10 text-sm px-3 py-2">
             <Zap size={16} fill="currentColor" />
             <span className="hidden sm:inline">Teleprompter rápido</span>
@@ -173,8 +192,8 @@ const Dashboard: React.FC = () => {
         </div>
       )}
 
-      <section className="mb-6 grid grid-cols-1 lg:grid-cols-[1fr_auto_auto] gap-3">
-        <div className="relative">
+      <section className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto_auto] gap-3">
+        <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" size={20} />
           <input
             type="text"
@@ -184,9 +203,19 @@ const Dashboard: React.FC = () => {
             onChange={event => setSearchTerm(event.target.value)}
           />
         </div>
-        <select value={clientFilter} onChange={event => setClientFilter(event.target.value)} className="input-field lg:w-56">
+        <select value={clientFilter} onChange={event => setClientFilter(event.target.value)} className="input-field lg:w-48">
           <option value="all">Todos os clientes</option>
           {clients.map(client => <option key={client} value={client}>{client}</option>)}
+        </select>
+        <select value={statusFilter} onChange={event => setStatusFilter(event.target.value as 'all' | ApprovalStatus)} className="input-field lg:w-40">
+          <option value="all">Todos os status</option>
+          {PRESENTATION_STATUSES.map(status => (
+            <option key={status.value} value={status.value}>{status.label}</option>
+          ))}
+        </select>
+        <select value={formatFilter} onChange={event => setFormatFilter(event.target.value)} className="input-field lg:w-40">
+          <option value="all">Todos os formatos</option>
+          {formats.map(fmt => <option key={fmt} value={fmt}>{fmt}</option>)}
         </select>
         <div className="flex gap-2">
           <button onClick={() => setViewMode('cards')} className={`btn-secondary px-3 ${viewMode === 'cards' ? 'text-dbe-blue bg-dbe-blue/10' : ''}`} title="Cards">
@@ -240,6 +269,9 @@ const Dashboard: React.FC = () => {
           syncStatusById={syncStatusById}
           onView={presentation => navigate(`/visualizar/${presentation.id}`)}
           onEdit={presentation => navigate(`/editar/${presentation.id}`)}
+          onTeleprompter={presentation => navigate(`/teleprompter/${presentation.id}`)}
+          onDuplicate={presentation => handleDuplicate(presentation.id)}
+          onDelete={presentation => setDeleteCandidate(presentation)}
           onArchive={handleArchive}
           onRestore={presentation => restorePresentation(presentation.id)}
         />
@@ -266,6 +298,14 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
       )}
+      <ClientsModal
+        isOpen={showClientsModal}
+        onClose={() => setShowClientsModal(false)}
+        clients={clientProfiles}
+        onSaveClient={saveClientProfile}
+        onDeleteClient={deleteClientProfile}
+        onCreatePresentation={client => navigate(`/novo?clientId=${client.id}`)}
+      />
     </div>
   );
 };
@@ -411,6 +451,9 @@ function PresentationTable({
   syncStatusById,
   onView,
   onEdit,
+  onTeleprompter,
+  onDuplicate,
+  onDelete,
   onArchive,
   onRestore,
 }: {
@@ -418,6 +461,9 @@ function PresentationTable({
   syncStatusById: Record<string, SyncStatus>;
   onView: (presentation: Presentation) => void;
   onEdit: (presentation: Presentation) => void;
+  onTeleprompter: (presentation: Presentation) => void;
+  onDuplicate: (presentation: Presentation) => void;
+  onDelete: (presentation: Presentation) => void;
   onArchive: (presentation: Presentation) => void;
   onRestore: (presentation: Presentation) => void;
 }) {
@@ -446,11 +492,14 @@ function PresentationTable({
               <td className="p-4"><StatusBadges presentation={presentation} syncStatus={syncStatusById[presentation.id]} /></td>
               <td className="p-4">
                 <div className="flex justify-end gap-1">
-                  <button onClick={() => onView(presentation)} className="btn-ghost p-2"><Eye size={14} /></button>
-                  <button onClick={() => onEdit(presentation)} className="btn-ghost p-2"><Edit2 size={14} /></button>
+                  <button onClick={() => onView(presentation)} className="btn-ghost p-2" title="Visualizar"><Eye size={14} /></button>
+                  <button onClick={() => onEdit(presentation)} className="btn-ghost p-2" title="Editar"><Edit2 size={14} /></button>
+                  <button onClick={() => onTeleprompter(presentation)} className="btn-ghost p-2" title="Teleprompter"><Monitor size={14} /></button>
+                  <button onClick={() => onDuplicate(presentation)} className="btn-ghost p-2" title="Duplicar"><Copy size={14} /></button>
                   {presentation.archivedAt
-                    ? <button onClick={() => onRestore(presentation)} className="btn-ghost p-2 text-dbe-green"><ArchiveRestore size={14} /></button>
-                    : <button onClick={() => onArchive(presentation)} className="btn-ghost p-2"><Archive size={14} /></button>}
+                    ? <button onClick={() => onRestore(presentation)} className="btn-ghost p-2 text-dbe-green" title="Restaurar"><ArchiveRestore size={14} /></button>
+                    : <button onClick={() => onArchive(presentation)} className="btn-ghost p-2" title="Arquivar"><Archive size={14} /></button>}
+                  <button onClick={() => onDelete(presentation)} className="btn-ghost p-2 hover:text-red-400" title="Excluir"><Trash2 size={14} /></button>
                 </div>
               </td>
             </tr>

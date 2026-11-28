@@ -17,6 +17,7 @@ const EXAMPLE_FLAG = 'dbe_is_example';
 const LOCAL_SAVE_META_KEY = 'dbe_local_save_meta';
 const DELETED_PRESENTATIONS_KEY = 'dbe_deleted_presentations';
 const CLOUD_API_URL = '/api/presentations';
+const CLIENTS_CLOUD_API_URL = '/api/clients';
 const MAX_HISTORY_ENTRIES = 20;
 const LOCAL_SAVE_GRACE_MS = 10 * 60 * 1000;
 const DELETE_TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -225,7 +226,7 @@ export const useStorage = () => {
       .filter(item => !isDeletedPresentation(item));
   });
   const [clientProfiles, setClientProfiles] = useState<ClientProfile[]>(() =>
-    readJsonArray<ClientProfile>(CLIENT_PROFILES_KEY)
+    readJsonArray<ClientProfile>(CLIENT_PROFILES_KEY).filter(item => !item.deletedAt)
   );
   const [syncStatusById, setSyncStatusById] = useState<SyncStatusMap>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -243,10 +244,55 @@ export const useStorage = () => {
 
   const setAndPersistClientProfiles = useCallback((updater: (prev: ClientProfile[]) => ClientProfile[]) => {
     setClientProfiles(prev => {
-      const updated = updater(prev);
+      const updated = updater(prev).filter(item => !item.deletedAt);
       localStorage.setItem(CLIENT_PROFILES_KEY, JSON.stringify(updated));
       return updated;
     });
+  }, []);
+
+  const syncClientsFromCloud = useCallback(async () => {
+    try {
+      const response = await fetch(CLIENTS_CLOUD_API_URL, {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) return;
+      const cloudClients = await response.json() as ClientProfile[];
+      if (!Array.isArray(cloudClients)) return;
+
+      setClientProfiles(prev => {
+        const byId = new Map<string, ClientProfile>();
+        prev.forEach(item => byId.set(item.id, item));
+        cloudClients.forEach(item => {
+          const current = byId.get(item.id);
+          const itemTime = new Date(item.updatedAt || item.createdAt || 0).getTime();
+          const currentTime = current ? new Date(current.updatedAt || current.createdAt || 0).getTime() : 0;
+          if (!current || itemTime >= currentTime) {
+            byId.set(item.id, item);
+          }
+        });
+        const merged = Array.from(byId.values())
+          .filter(item => !item.deletedAt)
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+        localStorage.setItem(CLIENT_PROFILES_KEY, JSON.stringify(merged));
+        return merged;
+      });
+    } catch {
+      // Fallback silencioso para cache local
+    }
+  }, []);
+
+  const submitClientToCloud = useCallback(async (profile: ClientProfile) => {
+    if (!navigator.onLine) return;
+    try {
+      await fetch(CLIENTS_CLOUD_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(profile),
+      });
+    } catch {
+      // Mantém salvo localmente se falhar
+    }
   }, []);
 
   const markSyncStatus = useCallback((id: string, status: SyncStatus) => {
@@ -379,9 +425,11 @@ export const useStorage = () => {
     processQueue();
     const initialFetch = window.setTimeout(() => {
       void fetchFromCloud();
+      void syncClientsFromCloud();
     }, 0);
     const refreshInterval = window.setInterval(() => {
       void fetchFromCloud();
+      void syncClientsFromCloud();
     }, 30000);
 
     return () => {
@@ -392,7 +440,7 @@ export const useStorage = () => {
       window.removeEventListener('storage', handleStorage);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [fetchFromCloud, processQueue]);
+  }, [fetchFromCloud, processQueue, syncClientsFromCloud]);
 
   const savePresentationLocal = useCallback((presentation: Presentation) => {
     const touched = touchPresentation(presentation);
@@ -564,6 +612,10 @@ export const useStorage = () => {
       primaryColor: profile.primaryColor,
       secondaryColor: profile.secondaryColor,
       tone: profile.tone,
+      defaultFormat: profile.defaultFormat,
+      defaultAudience: profile.defaultAudience,
+      defaultResponsible: profile.defaultResponsible,
+      notes: profile.notes,
       createdAt: profile.createdAt || now,
       updatedAt: now,
     };
@@ -575,19 +627,33 @@ export const useStorage = () => {
         updated[index] = next;
         return updated;
       }
-      return [...prev, next];
+      return [...prev, next].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     });
+    void submitClientToCloud(next);
     return next;
-  }, [setAndPersistClientProfiles]);
+  }, [setAndPersistClientProfiles, submitClientToCloud]);
+
+  const deleteClientProfile = useCallback((id: string) => {
+    const existing = clientProfiles.find(item => item.id === id);
+    const now = new Date().toISOString();
+    setAndPersistClientProfiles(prev => prev.filter(item => item.id !== id));
+    if (existing) {
+      void submitClientToCloud({ ...existing, deletedAt: now, updatedAt: now });
+    }
+  }, [clientProfiles, setAndPersistClientProfiles, submitClientToCloud]);
 
   const createClientProfileFromPresentation = useCallback((presentation: Presentation) => {
     return saveClientProfile({
+      id: presentation.clientProfileId,
       name: presentation.clientName,
       segment: presentation.clientSegment,
       logo: presentation.clientLogo,
       primaryColor: presentation.primaryColor,
       secondaryColor: presentation.secondaryColor,
       tone: presentation.scripts[0]?.tone || '',
+      defaultFormat: presentation.format || 'Reels',
+      defaultAudience: presentation.scripts[0]?.audience || '',
+      defaultResponsible: presentation.responsible || '',
     });
   }, [saveClientProfile]);
 
@@ -638,6 +704,7 @@ export const useStorage = () => {
     duplicatePresentation,
     getPresentation,
     saveClientProfile,
+    deleteClientProfile,
     createClientProfileFromPresentation,
     addApprovalComment,
     updateApprovalStatus,

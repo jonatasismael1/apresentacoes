@@ -43,6 +43,9 @@ export const KEY_MAP = {
     'F8',
     'AudioPlay',
   ],
+  reset: ['r', 'R'],
+  toggleMirror: ['m', 'M'],
+  toggleFullscreen: ['f', 'F'],
 } as const;
 
 export const KEYCODE_MAP: Record<number, keyof typeof KEY_MAP> = {
@@ -68,6 +71,9 @@ export interface UseTeleprompterKeysOptions {
   onSpeedDown?: () => void;
   onSpeedUp?: () => void;
   onTogglePlayPause?: () => void;
+  onReset?: () => void;
+  onToggleMirror?: () => void;
+  onToggleFullscreen?: () => void;
   onKeyDebug?: (info: KeyDebugInfo) => void;
   containerRef?: React.RefObject<HTMLElement | null>;
 }
@@ -108,6 +114,9 @@ export function useTeleprompterKeys(options: UseTeleprompterKeysOptions) {
     onSpeedDown,
     onSpeedUp,
     onTogglePlayPause,
+    onReset,
+    onToggleMirror,
+    onToggleFullscreen,
     onKeyDebug,
     containerRef,
   } = options;
@@ -118,14 +127,27 @@ export function useTeleprompterKeys(options: UseTeleprompterKeysOptions) {
     onSpeedDown,
     onSpeedUp,
     onTogglePlayPause,
+    onReset,
+    onToggleMirror,
+    onToggleFullscreen,
     onKeyDebug,
   });
 
   const activeRef = useRef(active);
 
   useEffect(() => {
-    cbRef.current = { onScrollUp, onScrollDown, onSpeedDown, onSpeedUp, onTogglePlayPause, onKeyDebug };
-  }, [onScrollUp, onScrollDown, onSpeedDown, onSpeedUp, onTogglePlayPause, onKeyDebug]);
+    cbRef.current = {
+      onScrollUp,
+      onScrollDown,
+      onSpeedDown,
+      onSpeedUp,
+      onTogglePlayPause,
+      onReset,
+      onToggleMirror,
+      onToggleFullscreen,
+      onKeyDebug,
+    };
+  }, [onScrollUp, onScrollDown, onSpeedDown, onSpeedUp, onTogglePlayPause, onReset, onToggleMirror, onToggleFullscreen, onKeyDebug]);
 
   useEffect(() => {
     activeRef.current = active;
@@ -138,6 +160,9 @@ export function useTeleprompterKeys(options: UseTeleprompterKeysOptions) {
       case 'speedDown':        cbRef.current.onSpeedDown?.();        break;
       case 'speedUp':          cbRef.current.onSpeedUp?.();          break;
       case 'togglePlayPause':  cbRef.current.onTogglePlayPause?.();  break;
+      case 'reset':            cbRef.current.onReset?.();            break;
+      case 'toggleMirror':     cbRef.current.onToggleMirror?.();     break;
+      case 'toggleFullscreen': cbRef.current.onToggleFullscreen?.(); break;
     }
   }, []);
 

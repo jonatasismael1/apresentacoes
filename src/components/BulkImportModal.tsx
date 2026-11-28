@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { X, Check, FileText, AlertTriangle } from 'lucide-react';
+import { X, Check, FileText, AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { v4 as uuidv4 } from 'uuid';
 import type { Script, ScriptTemplate } from '../types';
@@ -16,20 +16,38 @@ interface ParsedScriptPreview {
   warnings: string[];
 }
 
+type ScriptFieldKey =
+  | 'title'
+  | 'theme'
+  | 'audience'
+  | 'tone'
+  | 'hook'
+  | 'development'
+  | 'cta'
+  | 'notes'
+  | 'referenceLink';
+
 const EXAMPLES = [
   {
-    label: 'Roteiro curto',
-    text: `Roteiro 1
-Título: Dor principal do cliente
+    label: 'Com rótulos (IA/Doc)',
+    text: `Roteiro 1 - Dor principal do cliente
+Tema: Dor do cliente
+Tonalidade: Direto e provocativo
 
+Gancho:
 Seu cliente não ignora sua oferta por falta de interesse. Ele ignora quando não entende o valor rápido o suficiente.
 
+Desenvolvimento:
 Mostre o problema, a consequência e a solução em frases simples. Depois prove com um exemplo real.
 
-Se quer transformar essa ideia em conteúdo, chama a DBE.`,
+CTA:
+Se quer transformar essa ideia em conteúdo, chama a DBE.
+
+Observações:
+Gravar com ritmo rápido e cortes secos.`,
   },
   {
-    label: 'Múltiplos roteiros',
+    label: 'Texto corrido (múltiplos)',
     text: `Roteiro 1
 Título: Autoridade
 
@@ -52,61 +70,165 @@ Clique no link da bio e fale com a DBE.`,
   },
 ];
 
-function parseRawText(rawText: string): ParsedScriptPreview[] {
-  const allLines = rawText.split('\n');
-  const headerRegex = /^Roteiro\s+(\d+)\s*$/i;
-  const scriptStartIndices: Array<{ lineIndex: number; number: number }> = [];
+const HEADER_REGEX = /^(?:#{1,4}\s*)?(?:\*{1,2})?(?:Roteiro|Cena|V[ií]deo|Post|Conte[uú]do)\s+(\d+)(?:\s*[:\-–—]\s*(.+?))?(?:\*{1,2})?\s*$/i;
+const DIVIDER_REGEX = /^(?:---+|===+)\s*$/;
+
+const LABEL_PATTERNS: Array<{ key: ScriptFieldKey; regex: RegExp }> = [
+  { key: 'title', regex: /^(?:#{1,4}\s*)?(?:\*{1,2})?(?:t[ií]tulo|assunto|nome)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'theme', regex: /^(?:\*{1,2})?(?:tema|pilar)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'audience', regex: /^(?:\*{1,2})?(?:p[uú]blico(?:-alvo)?|audi[eê]ncia)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'tone', regex: /^(?:\*{1,2})?(?:tom|tonalidade|tom de voz)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'hook', regex: /^(?:\*{1,2})?(?:gancho|hook|abertura|chamada inicial)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'development', regex: /^(?:\*{1,2})?(?:desenvolvimento|corpo|roteiro|conte[uú]do|meio)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'cta', regex: /^(?:\*{1,2})?(?:cta|chamada para a[cç][aã]o|fechamento|conclus[aã]o)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'notes', regex: /^(?:\*{1,2})?(?:observa[cç][oõ]es|obs|notas|visual|dire[cç][aã]o)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'referenceLink', regex: /^(?:\*{1,2})?(?:refer[eê]ncia|link(?: de refer[eê]ncia)?)(?:\*{1,2})?\s*:\s*(.*)$/i },
+];
+
+function cleanMarkdown(text: string): string {
+  return text
+    .replace(/^\*{1,2}(.+?)\*{1,2}$/gm, '$1')
+    .replace(/^#{1,4}\s+/gm, '')
+    .trim();
+}
+
+function splitScriptBlocks(rawText: string): Array<{ number: number; headerTitle: string; lines: string[] }> {
+  const allLines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const startIndices: Array<{ lineIndex: number; number: number; headerTitle: string }> = [];
 
   allLines.forEach((line, index) => {
-    const match = line.match(headerRegex);
-    if (match) scriptStartIndices.push({ lineIndex: index, number: parseInt(match[1], 10) });
+    const match = line.trim().match(HEADER_REGEX);
+    if (match) {
+      startIndices.push({
+        lineIndex: index,
+        number: parseInt(match[1], 10),
+        headerTitle: cleanMarkdown(match[2] || ''),
+      });
+    }
   });
 
-  if (scriptStartIndices.length === 0) {
-    scriptStartIndices.push({ lineIndex: 0, number: 1 });
+  if (startIndices.length > 0) {
+    return startIndices.map(({ lineIndex, number, headerTitle }, index) => {
+      const endIndex = index + 1 < startIndices.length ? startIndices[index + 1].lineIndex : allLines.length;
+      const lines = allLines
+        .slice(lineIndex + 1, endIndex)
+        .filter(line => !DIVIDER_REGEX.test(line.trim()));
+      return { number, headerTitle, lines };
+    });
   }
 
-  return scriptStartIndices.map(({ lineIndex, number }, index) => {
-    const endIndex = index + 1 < scriptStartIndices.length
-      ? scriptStartIndices[index + 1].lineIndex
-      : allLines.length;
+  // Sem cabeçalho "Roteiro X": tenta separar por divisores "---" ou "==="
+  const blocks: string[][] = [[]];
+  allLines.forEach(line => {
+    if (DIVIDER_REGEX.test(line.trim())) {
+      if (blocks[blocks.length - 1].some(l => l.trim() !== '')) {
+        blocks.push([]);
+      }
+    } else {
+      blocks[blocks.length - 1].push(line);
+    }
+  });
 
-    const scriptLines = allLines
-      .slice(lineIndex, endIndex)
-      .filter((line, lineOffset) => !(lineOffset === 0 && headerRegex.test(line)))
-      .filter(line => !/^---+\s*$/.test(line.trim()));
+  return blocks
+    .filter(lines => lines.some(l => l.trim() !== ''))
+    .map((lines, idx) => ({ number: idx + 1, headerTitle: '', lines }));
+}
 
-    let title = `Roteiro ${number}`;
-    let titleLineIndex = -1;
-    for (let i = 0; i < scriptLines.length; i += 1) {
-      if (/^t[ií]tulo\s*:/i.test(scriptLines[i].trim())) {
-        title = scriptLines[i].replace(/^t[ií]tulo\s*:\s*/i, '').trim();
-        titleLineIndex = i;
-        break;
+function parseRawText(rawText: string): ParsedScriptPreview[] {
+  const blocks = splitScriptBlocks(rawText);
+
+  return blocks.map(({ number, headerTitle, lines }) => {
+    const extracted: Partial<Record<ScriptFieldKey, string[]>> = {};
+    const unlabeledLines: string[] = [];
+    let currentKey: ScriptFieldKey | null = null;
+    let hasExplicitStructureLabels = false;
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+
+      let matchedLabel = false;
+      for (const { key, regex } of LABEL_PATTERNS) {
+        const match = trimmed.match(regex);
+        if (match) {
+          currentKey = key;
+          if (key === 'hook' || key === 'development' || key === 'cta') {
+            hasExplicitStructureLabels = true;
+          }
+          if (!extracted[key]) extracted[key] = [];
+          const inlineValue = cleanMarkdown(match[1] || '');
+          if (inlineValue) extracted[key]!.push(inlineValue);
+          matchedLabel = true;
+          break;
+        }
+      }
+
+      if (matchedLabel) continue;
+
+      if (currentKey) {
+        extracted[currentKey]!.push(trimmed);
+      } else {
+        unlabeledLines.push(rawLine);
       }
     }
 
-    const bodyLines = titleLineIndex >= 0 ? scriptLines.slice(titleLineIndex + 1) : scriptLines;
-    const paragraphs: string[] = [];
-    let currentParagraph: string[] = [];
+    const joinField = (key: ScriptFieldKey) =>
+      (extracted[key] || [])
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
 
-    bodyLines.forEach(line => {
-      if (line.trim() === '') {
-        if (currentParagraph.length > 0) {
-          paragraphs.push(currentParagraph.join('\n'));
-          currentParagraph = [];
+    let title = joinField('title') || headerTitle;
+    let hook = joinField('hook');
+    let development = joinField('development');
+    let cta = joinField('cta');
+    const theme = joinField('theme');
+    const audience = joinField('audience');
+    const tone = joinField('tone');
+    const notes = joinField('notes');
+    const referenceLink = joinField('referenceLink');
+
+    // Fallback posicional para o conteúdo que não veio com rótulos explícitos
+    if (!hasExplicitStructureLabels && unlabeledLines.some(l => l.trim() !== '')) {
+      const paragraphs: string[] = [];
+      let currentParagraph: string[] = [];
+
+      unlabeledLines.forEach(line => {
+        const t = line.trim();
+        if (t === '') {
+          if (currentParagraph.length > 0) {
+            paragraphs.push(currentParagraph.join('\n'));
+            currentParagraph = [];
+          }
+        } else {
+          currentParagraph.push(t);
         }
-      } else {
-        currentParagraph.push(line.trim());
-      }
-    });
-    if (currentParagraph.length > 0) paragraphs.push(currentParagraph.join('\n'));
+      });
+      if (currentParagraph.length > 0) paragraphs.push(currentParagraph.join('\n'));
 
-    const hook = paragraphs[0] || '';
-    const cta = paragraphs.length > 1 ? paragraphs[paragraphs.length - 1] : '';
-    const development = paragraphs.length > 2 ? paragraphs.slice(1, -1).join('\n\n') : '';
+      if (paragraphs.length > 0) {
+        // Se não achou título e o 1º parágrafo é uma linha curta sem pontuação final, usa como título
+        if (!title && paragraphs.length >= 3 && !paragraphs[0].includes('\n') && paragraphs[0].length <= 70) {
+          title = cleanMarkdown(paragraphs.shift()!);
+        }
+
+        if (!hook) hook = paragraphs[0] || '';
+        if (paragraphs.length === 2) {
+          // Com 2 parágrafos, se o 2º for longo, trata como desenvolvimento; se curto, como CTA
+          if (paragraphs[1].length > 140 && !development) {
+            development = paragraphs[1];
+          } else if (!cta) {
+            cta = paragraphs[1];
+          }
+        } else if (paragraphs.length > 2) {
+          if (!development) development = paragraphs.slice(1, -1).join('\n\n');
+          if (!cta) cta = paragraphs[paragraphs.length - 1];
+        }
+      }
+    }
+
+    const finalTitle = title || `Roteiro ${number}`;
     const warnings: string[] = [];
-    if (!title || title === `Roteiro ${number}`) warnings.push('Título não encontrado');
+    if (!title) warnings.push('Título não encontrado');
     if (!hook) warnings.push('Gancho não identificado');
     if (!development) warnings.push('Desenvolvimento vazio');
     if (!cta) warnings.push('CTA não identificado');
@@ -114,15 +236,15 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
     return {
       script: {
         id: uuidv4(),
-        title,
-        theme: '',
-        audience: '',
-        tone: '',
+        title: finalTitle,
+        theme,
+        audience,
+        tone,
         hook,
         development,
         cta,
-        notes: '',
-        referenceLink: '',
+        notes,
+        referenceLink,
       },
       warnings,
     };
@@ -137,6 +259,7 @@ const BulkImportModal: React.FC<BulkImportModalProps> = ({ isOpen, onClose, onIm
   const [previews, setPreviews] = useState<ParsedScriptPreview[]>([]);
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedTemplateId, setSelectedTemplateId] = useState(defaultTemplateId);
+  const [expandedDetails, setExpandedDetails] = useState<Set<string>>(new Set());
 
   if (!isOpen) return null;
 
@@ -154,6 +277,15 @@ const BulkImportModal: React.FC<BulkImportModalProps> = ({ isOpen, onClose, onIm
     )));
   };
 
+  const toggleDetails = (scriptId: string) => {
+    setExpandedDetails(prev => {
+      const next = new Set(prev);
+      if (next.has(scriptId)) next.delete(scriptId);
+      else next.add(scriptId);
+      return next;
+    });
+  };
+
   const handleImport = () => {
     const template = templates.find(item => item.id === selectedTemplateId);
     const scripts = previews.map(preview => ({
@@ -166,6 +298,7 @@ const BulkImportModal: React.FC<BulkImportModalProps> = ({ isOpen, onClose, onIm
     onImport(scripts);
     setRawText('');
     setPreviews([]);
+    setExpandedDetails(new Set());
     setStep(1);
     setSelectedTemplateId(defaultTemplateId);
     onClose();
@@ -194,7 +327,7 @@ const BulkImportModal: React.FC<BulkImportModalProps> = ({ isOpen, onClose, onIm
             {step === 1 ? (
               <div className="space-y-4">
                 <p className="text-zinc-400 text-sm">
-                  Cole vários roteiros. Cada roteiro pode começar com <code className="bg-zinc-800 px-1 rounded text-zinc-200">Roteiro X</code>. O primeiro parágrafo vira gancho, o último vira CTA e o meio vira desenvolvimento.
+                  Cole um ou vários roteiros. O sistema reconhece rótulos (<code className="bg-zinc-800 px-1 rounded text-zinc-200">Título:</code>, <code className="bg-zinc-800 px-1 rounded text-zinc-200">Gancho:</code>, <code className="bg-zinc-800 px-1 rounded text-zinc-200">Desenvolvimento:</code>, <code className="bg-zinc-800 px-1 rounded text-zinc-200">CTA:</code>) ou separa automaticamente por parágrafos e divisores <code className="bg-zinc-800 px-1 rounded text-zinc-200">---</code>.
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -209,7 +342,7 @@ const BulkImportModal: React.FC<BulkImportModalProps> = ({ isOpen, onClose, onIm
                     </div>
                   </div>
                   <div>
-                    <label className="label">Template base</label>
+                    <label className="label">Template base (preenche campos vazios)</label>
                     <select value={selectedTemplateId} onChange={event => setSelectedTemplateId(event.target.value)} className="input-field">
                       <option value="">Sem template</option>
                       {templates.map(template => (
@@ -237,24 +370,51 @@ const BulkImportModal: React.FC<BulkImportModalProps> = ({ isOpen, onClose, onIm
                 {totalWarnings > 0 && (
                   <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 p-4 rounded-lg flex items-start gap-3">
                     <AlertTriangle size={20} className="mt-0.5 shrink-0" />
-                    <span className="text-sm">Alguns campos não foram identificados automaticamente.</span>
+                    <span className="text-sm">Alguns campos não foram identificados automaticamente e podem ser ajustados abaixo.</span>
                   </div>
                 )}
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {previews.map(({ script, warnings }, index) => (
-                    <div key={script.id} className={`bg-zinc-950 border rounded-xl p-4 space-y-3 ${warnings.length > 0 ? 'border-yellow-700/50' : 'border-zinc-800'}`}>
-                      <div className="flex justify-between items-center border-b border-zinc-800 pb-2">
-                        <span className="font-bold text-sm">#{index + 1}</span>
-                        {warnings.length > 0 && <span className="text-xs text-yellow-400">{warnings.length} aviso(s)</span>}
-                      </div>
+                  {previews.map(({ script, warnings }, index) => {
+                    const isDetailsOpen = expandedDetails.has(script.id);
+                    return (
+                      <div key={script.id} className={`bg-zinc-950 border rounded-xl p-4 space-y-3 ${warnings.length > 0 ? 'border-yellow-700/50' : 'border-zinc-800'}`}>
+                        <div className="flex justify-between items-center border-b border-zinc-800 pb-2">
+                          <span className="font-bold text-sm">#{index + 1}</span>
+                          {warnings.length > 0 && (
+                            <span className="text-xs text-yellow-400" title={warnings.join(' • ')}>
+                              {warnings.length} aviso(s)
+                            </span>
+                          )}
+                        </div>
 
-                      <Field label="Título" value={script.title} onChange={value => updatePreviewScript(index, { title: value })} />
-                      <Area label="Gancho" value={script.hook} onChange={value => updatePreviewScript(index, { hook: value })} />
-                      <Area label="Desenvolvimento" value={script.development} onChange={value => updatePreviewScript(index, { development: value })} minHeight="min-h-24" />
-                      <Area label="CTA" value={script.cta} onChange={value => updatePreviewScript(index, { cta: value })} />
-                    </div>
-                  ))}
+                        <Field label="Título" value={script.title} onChange={value => updatePreviewScript(index, { title: value })} />
+                        <Area label="Gancho" value={script.hook} onChange={value => updatePreviewScript(index, { hook: value })} />
+                        <Area label="Desenvolvimento" value={script.development} onChange={value => updatePreviewScript(index, { development: value })} minHeight="min-h-24" />
+                        <Area label="CTA" value={script.cta} onChange={value => updatePreviewScript(index, { cta: value })} />
+
+                        <button
+                          type="button"
+                          onClick={() => toggleDetails(script.id)}
+                          className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white pt-1"
+                        >
+                          {isDetailsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          Metadados e observações (Tema, Tom, Público, Obs)
+                        </button>
+
+                        {isDetailsOpen && (
+                          <div className="space-y-2 pt-2 border-t border-zinc-800/80">
+                            <div className="grid grid-cols-2 gap-2">
+                              <Field label="Tema" value={script.theme} onChange={value => updatePreviewScript(index, { theme: value })} />
+                              <Field label="Tonalidade" value={script.tone} onChange={value => updatePreviewScript(index, { tone: value })} />
+                            </div>
+                            <Field label="Público" value={script.audience} onChange={value => updatePreviewScript(index, { audience: value })} />
+                            <Area label="Observações" value={script.notes} onChange={value => updatePreviewScript(index, { notes: value })} minHeight="min-h-14" />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
