@@ -5,7 +5,6 @@ import { useToast } from '../components/toastContext';
 import {
   Archive,
   ArchiveRestore,
-  Building2,
   Copy,
   Edit2,
   Eye,
@@ -16,14 +15,13 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Table2,
   Trash2,
   Undo2,
-  Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import DBELogo from '../components/DBELogo';
-import ClientsModal from '../components/ClientsModal';
+import AppShell from '../components/AppShell';
 import type { ApprovalStatus, Presentation, SyncStatus } from '../types';
 import { PRESENTATION_STATUSES, PRESENTATION_STATUS_LABELS } from '../constants/presentationStatus';
 
@@ -50,14 +48,11 @@ const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const {
     presentations,
-    clientProfiles,
     archivePresentation,
     restorePresentation,
     deletePresentation,
     duplicatePresentation,
     updateApprovalStatus,
-    saveClientProfile,
-    deleteClientProfile,
     isLoading,
     syncError,
     syncStatusById,
@@ -69,11 +64,11 @@ const Dashboard: React.FC = () => {
   const [clientFilter, setClientFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ApprovalStatus>('all');
   const [formatFilter, setFormatFilter] = useState('all');
+  const [showFilters, setShowFilters] = useState(false);
   const [tab, setTab] = useState<DashboardTab>('active');
   const [viewMode, setViewMode] = useState<ViewMode>('cards');
   const [pendingArchive, setPendingArchive] = useState<Presentation | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Presentation | null>(null);
-  const [showClientsModal, setShowClientsModal] = useState(false);
 
   const clients = useMemo(() => (
     Array.from(new Set(presentations.map(item => item.clientName).filter(Boolean))).sort()
@@ -93,6 +88,8 @@ const Dashboard: React.FC = () => {
       recorded: active.filter(i => i.approvalStatus === 'recorded').length,
     };
   }, [presentations]);
+
+  const activeFilterCount = (clientFilter !== 'all' ? 1 : 0) + (formatFilter !== 'all' ? 1 : 0);
 
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -145,120 +142,151 @@ const Dashboard: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen p-3 md:p-10 max-w-7xl mx-auto">
-      <header className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 mb-5 md:mb-8">
-        <div>
-          <DBELogo className="h-11 md:h-16 mb-3 md:mb-4" />
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="text-zinc-400 text-sm">Gerencie roteiros, clientes e entregas.</p>
-            {isLoading ? (
-              <span className="flex items-center gap-1.5 text-xs text-dbe-blue font-bold animate-pulse">
-                <span className="w-2 h-2 bg-dbe-blue rounded-full" />
-                Sincronizando...
-              </span>
-            ) : (
-              <button
-                onClick={() => manualRefresh()}
-                className="p-1.5 rounded-lg text-zinc-500 hover:text-dbe-blue hover:bg-dbe-blue/10 transition-all"
-                title="Forçar sincronização com a nuvem"
-              >
-                <RefreshCw size={14} />
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <button onClick={() => setShowClientsModal(true)} className="btn-secondary text-sm px-3 py-2">
-            <Building2 size={16} />
-            <span>Clientes ({clientProfiles.length})</span>
+    <AppShell
+      title="Roteiros"
+      subtitle="Gerencie apresentações, clientes e gravações."
+      headerAction={
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => manualRefresh()}
+            disabled={isLoading}
+            className="btn-ghost p-2"
+            title="Sincronizar com a nuvem"
+            aria-label="Sincronizar"
+          >
+            <RefreshCw size={18} className={isLoading ? 'animate-spin text-dbe-blue' : ''} />
           </button>
-          <button onClick={() => navigate('/teleprompter-rapido')} className="btn-secondary border border-dbe-blue/30 text-dbe-blue hover:bg-dbe-blue/10 text-sm px-3 py-2">
-            <Zap size={16} fill="currentColor" />
-            <span className="hidden sm:inline">Teleprompter rápido</span>
-            <span className="sm:hidden">Rápido</span>
-          </button>
-          <button onClick={() => navigate('/teleprompter')} className="btn-secondary text-sm px-3 py-2">
-            <Monitor size={16} />
-            <span className="hidden sm:inline">Teleprompter</span>
-          </button>
-          <button onClick={() => navigate('/novo')} className="btn-primary">
-            <Plus size={20} />
-            Nova apresentação
+          <button
+            onClick={() => navigate('/novo')}
+            className="btn-primary px-3.5 lg:hidden"
+          >
+            <Plus size={18} />
+            <span>Nova</span>
           </button>
         </div>
-      </header>
-
+      }
+    >
       {syncError && (
-        <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-xl flex items-center justify-between gap-3">
-          <div>
+        <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-2xl flex items-center justify-between gap-3">
+          <div className="min-w-0">
             <p className="text-xs font-bold text-red-400 uppercase tracking-wider">Erro de sincronização</p>
-            <p className="text-xs text-zinc-400 mt-0.5 truncate max-w-xs">{syncError}</p>
+            <p className="text-xs text-zinc-400 mt-0.5 truncate">{syncError}</p>
           </div>
-          <button onClick={() => manualRefresh()} className="flex items-center gap-1.5 text-xs font-bold text-red-400 hover:text-white bg-red-500/20 hover:bg-red-500/40 px-3 py-1.5 rounded-lg transition-all shrink-0">
-            <RefreshCw size={12} />
-            Tentar novamente
+          <button onClick={() => manualRefresh()} className="btn-secondary text-xs text-red-400 border-red-500/30 shrink-0">
+            <RefreshCw size={13} />
+            Tentar
           </button>
         </div>
       )}
 
       {pendingArchive && (
-        <div className="mb-4 p-3 bg-dbe-blue/10 border border-dbe-blue/30 rounded-xl flex items-center justify-between gap-3">
-          <p className="text-sm text-zinc-300">"{pendingArchive.clientName}" foi arquivada.</p>
-          <button onClick={handleUndoArchive} className="btn-secondary text-xs">
+        <div className="mb-4 p-3 bg-dbe-blue/10 border border-dbe-blue/30 rounded-2xl flex items-center justify-between gap-3">
+          <p className="text-xs sm:text-sm text-zinc-200 truncate">"{pendingArchive.clientName}" foi arquivada.</p>
+          <button onClick={handleUndoArchive} className="btn-secondary text-xs shrink-0">
             <Undo2 size={14} />
             Desfazer
           </button>
         </div>
       )}
 
-      <section className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto_auto] gap-3">
-        <div className="relative sm:col-span-2 lg:col-span-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" size={20} />
-          <input
-            type="text"
-            placeholder="Buscar por cliente, título, CTA, tema, responsável..."
-            className="input-field pl-12 py-3"
-            value={searchTerm}
-            onChange={event => setSearchTerm(event.target.value)}
-          />
-        </div>
-        <select value={clientFilter} onChange={event => setClientFilter(event.target.value)} className="input-field lg:w-48">
-          <option value="all">Todos os clientes</option>
-          {clients.map(client => <option key={client} value={client}>{client}</option>)}
-        </select>
-        <select value={statusFilter} onChange={event => setStatusFilter(event.target.value as 'all' | ApprovalStatus)} className="input-field lg:w-40">
-          <option value="all">Todos os status</option>
-          {PRESENTATION_STATUSES.map(status => (
-            <option key={status.value} value={status.value}>{status.label}</option>
-          ))}
-        </select>
-        <select value={formatFilter} onChange={event => setFormatFilter(event.target.value)} className="input-field lg:w-40">
-          <option value="all">Todos os formatos</option>
-          {formats.map(fmt => <option key={fmt} value={fmt}>{fmt}</option>)}
-        </select>
-        <div className="flex gap-2">
-          <button onClick={() => setViewMode('cards')} className={`btn-secondary px-3 ${viewMode === 'cards' ? 'text-dbe-blue bg-dbe-blue/10' : ''}`} title="Cards">
-            <List size={16} />
+      {/* Barra de Busca e Filtros */}
+      <section className="mb-4 space-y-2.5">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" size={18} />
+            <input
+              type="text"
+              placeholder="Buscar cliente, título, tema..."
+              className="input-field pl-10"
+              value={searchTerm}
+              onChange={event => setSearchTerm(event.target.value)}
+            />
+          </div>
+          <button
+            onClick={() => setShowFilters(prev => !prev)}
+            className={`btn-secondary px-3 relative ${showFilters || activeFilterCount > 0 ? 'border-dbe-blue/50 text-dbe-blue' : ''}`}
+            title="Filtros"
+          >
+            <SlidersHorizontal size={17} />
+            <span className="hidden sm:inline">Filtros</span>
+            {activeFilterCount > 0 && (
+              <span className="w-5 h-5 rounded-full bg-dbe-blue text-white text-[10px] font-bold flex items-center justify-center">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
-          <button onClick={() => setViewMode('table')} className={`btn-secondary px-3 ${viewMode === 'table' ? 'text-dbe-blue bg-dbe-blue/10' : ''}`} title="Tabela">
-            <Table2 size={16} />
-          </button>
+          <div className="hidden sm:flex gap-1.5">
+            <button
+              onClick={() => setViewMode('cards')}
+              className={`btn-secondary px-3 ${viewMode === 'cards' ? 'text-dbe-blue border-dbe-blue/40' : ''}`}
+              title="Cards"
+            >
+              <List size={17} />
+            </button>
+            <button
+              onClick={() => setViewMode('table')}
+              className={`btn-secondary px-3 ${viewMode === 'table' ? 'text-dbe-blue border-dbe-blue/40' : ''}`}
+              title="Tabela"
+            >
+              <Table2 size={17} />
+            </button>
+          </div>
         </div>
+
+        {showFilters && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-2xl bg-dbe-dark border border-zinc-800/80">
+            <div>
+              <label className="label">Cliente</label>
+              <select value={clientFilter} onChange={event => setClientFilter(event.target.value)} className="input-field">
+                <option value="all">Todos os clientes</option>
+                {clients.map(client => <option key={client} value={client}>{client}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label">Formato</label>
+              <select value={formatFilter} onChange={event => setFormatFilter(event.target.value)} className="input-field">
+                <option value="all">Todos os formatos</option>
+                {formats.map(fmt => <option key={fmt} value={fmt}>{fmt}</option>)}
+              </select>
+            </div>
+          </div>
+        )}
       </section>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
-          <button onClick={() => setTab('active')} className={`btn-secondary text-sm ${tab === 'active' ? 'text-dbe-blue bg-dbe-blue/10 border border-dbe-blue/30' : ''}`}>
-            Ativas ({presentations.filter(item => !item.archivedAt).length})
-          </button>
-          <button onClick={() => setTab('archived')} className={`btn-secondary text-sm ${tab === 'archived' ? 'text-dbe-blue bg-dbe-blue/10 border border-dbe-blue/30' : ''}`}>
-            Arquivadas ({presentations.filter(item => item.archivedAt).length})
-          </button>
+      {/* Abas Ativas/Arquivadas + Chips de Status */}
+      <div className="mb-5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex p-1 rounded-xl bg-zinc-900 border border-zinc-800/80">
+            <button
+              onClick={() => setTab('active')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                tab === 'active' ? 'bg-dbe-blue text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              Ativas ({presentations.filter(item => !item.archivedAt).length})
+            </button>
+            <button
+              onClick={() => setTab('archived')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                tab === 'archived' ? 'bg-dbe-blue text-white' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              Arquivadas ({presentations.filter(item => item.archivedAt).length})
+            </button>
+          </div>
+
+          {activeFilterCount > 0 && (
+            <button
+              onClick={() => { setClientFilter('all'); setFormatFilter('all'); setStatusFilter('all'); }}
+              className="text-xs font-semibold text-dbe-blue hover:text-white"
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
 
         {tab === 'active' && (
-          <div className="flex flex-wrap gap-1.5 w-full sm:w-auto overflow-x-auto pb-1">
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
             {[
               { key: 'all' as const, label: 'Todas', count: activeCounts.total },
               { key: 'sent' as const, label: 'Enviadas', count: activeCounts.sent },
@@ -269,29 +297,43 @@ const Dashboard: React.FC = () => {
               <button
                 key={item.key}
                 onClick={() => setStatusFilter(prev => prev === item.key ? 'all' : item.key)}
-                className={`px-2.5 py-1.5 rounded-full text-xs font-bold border transition-all whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all whitespace-nowrap min-h-[34px] ${
                   statusFilter === item.key
                     ? 'border-dbe-blue bg-dbe-blue/15 text-dbe-blue'
-                    : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-white'
+                    : 'border-zinc-800 bg-dbe-dark text-zinc-400 hover:text-white'
                 }`}
               >
-                {item.label} <span className="opacity-70 ml-0.5">{item.count}</span>
+                {item.label} <span className="font-mono opacity-75 ml-0.5">{item.count}</span>
               </button>
             ))}
           </div>
         )}
       </div>
 
+      {/* Lista / Grid */}
       {isLoading && presentations.length === 0 ? (
-        <EmptyState title="Carregando apresentações da nuvem..." loading />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[1, 2, 3, 4].map(i => (
+            <div key={i} className="card p-5 space-y-4 animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-zinc-800" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 w-20 bg-zinc-800 rounded" />
+                  <div className="h-4 w-40 bg-zinc-800 rounded" />
+                </div>
+              </div>
+              <div className="h-10 bg-zinc-900 rounded-xl" />
+            </div>
+          ))}
+        </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           title={tab === 'archived' ? 'Nenhuma apresentação arquivada' : 'Nenhuma apresentação encontrada'}
-          description={presentations.length === 0 ? 'Crie sua primeira apresentação ou sincronize novamente.' : 'Ajuste o cliente selecionado ou a busca.'}
+          description={presentations.length === 0 ? 'Crie sua primeira apresentação ou sincronize novamente.' : 'Ajuste os filtros ou a busca.'}
           onRefresh={() => refresh()}
         />
       ) : viewMode === 'cards' ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
           {filtered.map((presentation, index) => (
             <PresentationCard
               key={presentation.id}
@@ -323,20 +365,16 @@ const Dashboard: React.FC = () => {
         />
       )}
 
-      <footer className="mt-20 text-center text-zinc-600 text-sm">
-        <p>DBE - Dos Bastidores ao Espetáculo</p>
-      </footer>
-
       {deleteCandidate && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-zinc-900 border border-red-500/30 rounded-2xl p-6 shadow-2xl">
-            <h2 className="text-lg font-bold text-white">Excluir definitivamente?</h2>
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-dbe-dark border border-red-500/30 rounded-2xl p-5 shadow-2xl">
+            <h2 className="font-display text-lg font-bold text-white">Excluir definitivamente?</h2>
             <p className="text-sm text-zinc-400 mt-2">
               Esta ação remove "{deleteCandidate.clientName}" da lista local e envia a exclusão para a nuvem.
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <button onClick={() => setDeleteCandidate(null)} className="btn-secondary">Cancelar</button>
-              <button onClick={handleDeletePermanently} className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg font-medium transition-all flex items-center gap-2">
+              <button onClick={handleDeletePermanently} className="bg-red-500 hover:bg-red-600 text-white px-4 py-2.5 min-h-[42px] rounded-xl text-sm font-semibold transition-all flex items-center gap-2">
                 <Trash2 size={16} />
                 Excluir
               </button>
@@ -344,31 +382,19 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
       )}
-      <ClientsModal
-        isOpen={showClientsModal}
-        onClose={() => setShowClientsModal(false)}
-        clients={clientProfiles}
-        onSaveClient={saveClientProfile}
-        onDeleteClient={deleteClientProfile}
-        onCreatePresentation={client => navigate(`/novo?clientId=${client.id}`)}
-      />
-    </div>
+    </AppShell>
   );
 };
 
-function EmptyState({ title, description, loading, onRefresh }: { title: string; description?: string; loading?: boolean; onRefresh?: () => void }) {
+function EmptyState({ title, description, onRefresh }: { title: string; description?: string; onRefresh?: () => void }) {
   return (
-    <div className="text-center py-20 card bg-zinc-900/50 space-y-4">
-      {loading ? (
-        <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-dbe-blue mx-auto" />
-      ) : (
-        <FileText size={48} className="mx-auto text-zinc-700" />
-      )}
-      <p className="text-zinc-400 text-lg font-semibold">{title}</p>
-      {description && <p className="text-zinc-600 text-sm">{description}</p>}
+    <div className="text-center py-14 px-4 card space-y-3">
+      <FileText size={42} className="mx-auto text-zinc-700" />
+      <p className="font-display text-zinc-200 text-base font-bold">{title}</p>
+      {description && <p className="text-zinc-500 text-xs max-w-sm mx-auto">{description}</p>}
       {onRefresh && (
-        <button onClick={onRefresh} className="btn-secondary mx-auto">
-          <RefreshCw size={16} />
+        <button onClick={onRefresh} className="btn-secondary mx-auto text-xs">
+          <RefreshCw size={14} />
           Sincronizar novamente
         </button>
       )}
@@ -408,46 +434,46 @@ function PresentationCard({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.03 }}
+      transition={{ delay: Math.min(index * 0.025, 0.2) }}
       className="card group relative overflow-visible"
     >
-      <div className="h-1 w-full rounded-t-xl" style={{ backgroundColor: accentColor }} />
-      <div className="p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3 mb-4">
+      <div className="h-1 w-full rounded-t-2xl" style={{ backgroundColor: accentColor }} />
+      <div className="p-4 space-y-3.5">
+        <div className="flex items-start justify-between gap-2.5">
           <div className="flex items-start gap-3 min-w-0">
             {presentation.clientLogo ? (
               <img
                 src={presentation.clientLogo}
                 alt={presentation.clientName}
-                className="w-10 h-10 rounded-lg object-contain bg-zinc-950 border border-zinc-800 p-1 shrink-0"
+                className="w-11 h-11 rounded-xl object-contain bg-zinc-950 border border-zinc-800 p-1 shrink-0"
               />
             ) : (
               <div
-                className="w-10 h-10 rounded-lg flex items-center justify-center font-black text-xs text-white shrink-0"
+                className="w-11 h-11 rounded-xl flex items-center justify-center font-display font-bold text-xs text-white shrink-0"
                 style={{ backgroundColor: accentColor }}
               >
                 {(presentation.clientName || 'CL').slice(0, 2).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-dbe-green block truncate">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-dbe-green block truncate">
                 {presentation.clientSegment || 'Geral'}
               </span>
-              <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-dbe-blue transition-colors leading-tight truncate">
+              <h3 className="font-display text-base font-bold text-white leading-tight truncate">
                 {presentation.clientName}
               </h3>
-              <p className="text-zinc-400 text-xs sm:text-sm mt-0.5 line-clamp-2">{presentation.title}</p>
+              <p className="text-zinc-400 text-xs mt-0.5 line-clamp-1">{presentation.title}</p>
             </div>
           </div>
 
-          <div className="flex items-start gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <StatusBadges presentation={presentation} syncStatus={syncStatus} />
             <div className="relative">
               <button
                 onClick={() => setMenuOpen(prev => !prev)}
-                className="btn-ghost p-2 rounded-lg"
+                className="btn-ghost p-2"
                 title="Mais ações"
                 aria-label="Mais ações"
               >
@@ -459,7 +485,7 @@ function PresentationCard({
                   <div className="absolute right-0 mt-1 w-44 rounded-xl bg-zinc-900 border border-zinc-800 shadow-2xl py-1 z-20">
                     <button
                       onClick={() => { setMenuOpen(false); onDuplicate(); }}
-                      className="w-full px-3 py-2.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 flex items-center gap-2"
+                      className="w-full px-3.5 py-2.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 flex items-center gap-2"
                     >
                       <Copy size={14} />
                       Duplicar
@@ -467,7 +493,7 @@ function PresentationCard({
                     {presentation.archivedAt ? (
                       <button
                         onClick={() => { setMenuOpen(false); onRestore(); }}
-                        className="w-full px-3 py-2.5 text-left text-xs text-dbe-green hover:bg-zinc-800 flex items-center gap-2"
+                        className="w-full px-3.5 py-2.5 text-left text-xs text-dbe-green hover:bg-zinc-800 flex items-center gap-2"
                       >
                         <ArchiveRestore size={14} />
                         Restaurar
@@ -475,7 +501,7 @@ function PresentationCard({
                     ) : (
                       <button
                         onClick={() => { setMenuOpen(false); onArchive(); }}
-                        className="w-full px-3 py-2.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 flex items-center gap-2"
+                        className="w-full px-3.5 py-2.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 flex items-center gap-2"
                       >
                         <Archive size={14} />
                         Arquivar
@@ -483,7 +509,7 @@ function PresentationCard({
                     )}
                     <button
                       onClick={() => { setMenuOpen(false); onDelete(); }}
-                      className="w-full px-3 py-2.5 text-left text-xs text-red-400 hover:bg-red-500/10 flex items-center gap-2"
+                      className="w-full px-3.5 py-2.5 text-left text-xs text-red-400 hover:bg-red-500/10 flex items-center gap-2"
                     >
                       <Trash2 size={14} />
                       Excluir
@@ -495,37 +521,37 @@ function PresentationCard({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 text-xs text-zinc-500 mb-3">
-          <Metric label="Roteiros" value={String(presentation.scripts.length)} />
+        <div className="grid grid-cols-3 gap-2 text-xs">
+          <Metric label="Roteiros" value={String(presentation.scripts.length)} mono />
           <Metric label="Formato" value={presentation.format || 'Reels'} />
-          <Metric label="Editado" value={formatDate(presentation.updatedAt || presentation.createdAt)} />
+          <Metric label="Editado" value={formatDate(presentation.updatedAt || presentation.createdAt)} mono />
         </div>
 
-        <label className="block mb-3">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-600 font-bold">Status</span>
+        <div className="flex items-center gap-2">
           <select
             value={presentation.approvalStatus || 'sent'}
             onChange={event => onStatusChange(event.target.value as ApprovalStatus)}
-            className="input-field mt-1 py-2 text-xs min-h-[38px]"
+            aria-label="Alterar status"
+            className="input-field py-2 text-xs flex-1"
           >
             {PRESENTATION_STATUSES.map(status => (
               <option key={status.value} value={status.value}>{status.label}</option>
             ))}
           </select>
-        </label>
+        </div>
 
         <div className="grid grid-cols-3 gap-2">
-          <button onClick={onView} className="btn-secondary py-2.5 text-xs min-h-[42px]">
+          <button onClick={onView} className="btn-secondary py-2 px-2 text-xs">
             <Eye size={14} />
-            <span className="truncate">Ver</span>
+            <span>Ver</span>
           </button>
-          <button onClick={onEdit} className="btn-primary py-2.5 text-xs min-h-[42px]">
+          <button onClick={onEdit} className="btn-primary py-2 px-2 text-xs">
             <Edit2 size={14} />
-            <span className="truncate">Editar</span>
+            <span>Editar</span>
           </button>
-          <button onClick={onTeleprompter} className="btn-secondary py-2.5 text-xs min-h-[42px] border border-zinc-800" title="Teleprompter">
+          <button onClick={onTeleprompter} className="btn-secondary py-2 px-2 text-xs" title="Teleprompter">
             <Monitor size={14} />
-            <span className="truncate">Ler</span>
+            <span>Ler</span>
           </button>
         </div>
       </div>
@@ -561,21 +587,21 @@ function PresentationTable({
           <tr>
             <th className="text-left p-4">Cliente</th>
             <th className="text-left p-4">Título</th>
-            <th className="text-left p-4">Segmento</th>
+            <th className="text-left p-4">Formato</th>
             <th className="text-left p-4">Roteiros</th>
-            <th className="text-left p-4">Última edição</th>
+            <th className="text-left p-4">Editado</th>
             <th className="text-left p-4">Status</th>
             <th className="text-right p-4">Ações</th>
           </tr>
         </thead>
         <tbody>
           {presentations.map(presentation => (
-            <tr key={presentation.id} className="border-t border-zinc-800 hover:bg-zinc-900/60">
+            <tr key={presentation.id} className="border-t border-zinc-800/80 hover:bg-zinc-900/50">
               <td className="p-4 font-semibold text-white">{presentation.clientName}</td>
               <td className="p-4 text-zinc-300">{presentation.title}</td>
-              <td className="p-4 text-zinc-500">{presentation.clientSegment || 'Geral'}</td>
-              <td className="p-4 text-zinc-500">{presentation.scripts.length}</td>
-              <td className="p-4 text-zinc-500">{formatDate(presentation.updatedAt || presentation.createdAt)}</td>
+              <td className="p-4 text-zinc-400 text-xs">{presentation.format || 'Reels'}</td>
+              <td className="p-4 text-zinc-400 font-mono">{presentation.scripts.length}</td>
+              <td className="p-4 text-zinc-500 font-mono text-xs">{formatDate(presentation.updatedAt || presentation.createdAt)}</td>
               <td className="p-4"><StatusBadges presentation={presentation} syncStatus={syncStatusById[presentation.id]} /></td>
               <td className="p-4">
                 <div className="flex justify-end gap-1">
@@ -613,11 +639,11 @@ function StatusBadges({ presentation, syncStatus }: { presentation: Presentation
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="rounded-lg bg-zinc-950 border border-zinc-800 p-2">
-      <p className="text-[10px] uppercase tracking-wider text-zinc-600">{label}</p>
-      <p className="text-zinc-300 font-bold mt-1">{value}</p>
+    <div className="rounded-xl bg-zinc-900/70 border border-zinc-800/70 px-2.5 py-2">
+      <p className="text-[10px] uppercase tracking-wider text-zinc-500">{label}</p>
+      <p className={`text-zinc-200 font-semibold mt-0.5 truncate ${mono ? 'font-mono text-xs' : 'text-xs'}`}>{value}</p>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { ToastProvider } from './components/Toast';
 import Dashboard from './pages/Dashboard';
+import Clients from './pages/Clients';
 import Editor from './pages/Editor';
 import ViewPresentation from './pages/ViewPresentation';
 import Teleprompter from './pages/Teleprompter';
@@ -16,6 +17,7 @@ function App() {
           
           <Route element={<ProtectedRoute />}>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/clientes" element={<Clients />} />
             <Route path="/editar/:id" element={<Editor />} />
             <Route path="/novo" element={<Editor />} />
             <Route path="/visualizar/:id" element={<ViewPresentation />} />

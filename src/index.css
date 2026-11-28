@@ -1,33 +1,34 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Montserrat:wght@700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@700;800;900&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  body {
-    @apply bg-dbe-darker text-white font-sans antialiased overflow-x-hidden;
+  html, body {
+    @apply bg-dbe-darker text-zinc-100 font-sans antialiased overflow-x-hidden;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
 @layer components {
   .btn-primary {
-    @apply bg-dbe-blue hover:bg-blue-600 text-white px-4 py-2 rounded-lg font-medium transition-all active:scale-95 disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2;
+    @apply bg-dbe-blue hover:bg-[#007eb8] text-white px-4 py-2.5 min-h-[42px] rounded-xl font-semibold text-sm transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2;
   }
   .btn-secondary {
-    @apply bg-dbe-gray hover:bg-zinc-800 text-white px-4 py-2 rounded-lg font-medium transition-all active:scale-95 flex items-center justify-center gap-2;
+    @apply bg-dbe-gray hover:bg-zinc-800 border border-zinc-800 text-zinc-100 px-4 py-2.5 min-h-[42px] rounded-xl font-medium text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2;
   }
   .btn-ghost {
-    @apply hover:bg-zinc-800/50 text-zinc-400 hover:text-white p-2 rounded-lg transition-all active:scale-95;
+    @apply hover:bg-zinc-800/60 text-zinc-400 hover:text-white p-2 min-h-[38px] min-w-[38px] rounded-xl transition-all active:scale-[0.98] flex items-center justify-center;
   }
   .card {
-    @apply bg-dbe-dark border border-zinc-800 rounded-xl overflow-hidden shadow-lg;
+    @apply bg-dbe-dark border border-zinc-800/80 rounded-2xl overflow-hidden;
   }
   .input-field {
-    @apply bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2 focus:ring-2 focus:ring-dbe-blue focus:border-transparent outline-none transition-all w-full text-white placeholder-zinc-500;
+    @apply bg-zinc-900/90 border border-zinc-800 rounded-xl px-3.5 py-2.5 min-h-[42px] text-sm focus:ring-2 focus:ring-dbe-blue/60 focus:border-dbe-blue outline-none transition-all w-full text-white placeholder-zinc-500;
   }
   .label {
-    @apply block text-sm font-medium text-zinc-400 mb-1;
+    @apply block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5;
   }
 }
 
@@ -49,8 +50,8 @@
   }
 
   .card, .glass {
-    background-color: #18181b !important; /* bg-zinc-900 equivalent */
-    border: 1px solid #27272a !important; /* border-zinc-800 equivalent */
+    background-color: #18181b !important;
+    border: 1px solid #27272a !important;
     color: #ffffff !important;
     box-shadow: none !important;
     -webkit-print-color-adjust: exact !important;
@@ -64,10 +65,11 @@
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  @apply bg-dbe-darker;
+  @apply bg-transparent;
 }
 ::-webkit-scrollbar-thumb {
   @apply bg-zinc-800 rounded-full hover:bg-zinc-700 transition-colors;

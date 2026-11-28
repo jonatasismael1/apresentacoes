@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Play, ChevronUp, ChevronDown, Minus, Plus,
+  Play, ChevronUp, ChevronDown, Minus, Plus,
   FlipHorizontal, Timer, Sun, Moon
 } from 'lucide-react';
-import DBELogo from '../components/DBELogo';
+import AppShell from '../components/AppShell';
 import TeleprompterReader from '../components/teleprompter/TeleprompterReader';
 import type { TeleprompterSettings } from '../types';
 import {
@@ -14,7 +13,6 @@ import {
 } from '../constants/teleprompter';
 
 const TeleprompterQuick: React.FC = () => {
-  const navigate = useNavigate();
   const [text, setText] = useState('');
   const [isStarted, setIsStarted] = useState(false);
   const [settings, setSettings] = useState<TeleprompterSettings>(readStoredTeleprompterSettings);
@@ -44,16 +42,11 @@ const TeleprompterQuick: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-dbe-darker text-white">
-      <header className="sticky top-0 z-10 bg-dbe-darker/95 backdrop-blur-md border-b border-zinc-800 px-4 py-3 flex items-center gap-3">
-        <button onClick={() => navigate('/')} className="btn-ghost p-2">
-          <ArrowLeft size={20} />
-        </button>
-        <DBELogo className="h-7" />
-        <h1 className="text-base font-bold">Teleprompter Rápido</h1>
-      </header>
-
-      <main className="max-w-2xl mx-auto px-4 py-6 space-y-5">
+    <AppShell
+      title="Teleprompter Rápido"
+      subtitle="Cole qualquer texto e grave na hora, sem vincular a um cliente."
+    >
+      <div className="max-w-2xl mx-auto space-y-4 sm:space-y-5">
 
         {/* Settings strip */}
         <div className="card p-4">
@@ -217,11 +210,11 @@ const TeleprompterQuick: React.FC = () => {
           Iniciar Leitura
         </button>
 
-        <p className="text-center text-xs text-zinc-600 pb-6">
+        <p className="text-center text-xs text-zinc-500">
           As configurações de leitura são salvas automaticamente.
         </p>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 };
 

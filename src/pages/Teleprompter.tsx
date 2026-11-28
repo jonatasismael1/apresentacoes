@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useStorage } from '../hooks/useStorage';
 import { useToast } from '../components/toastContext';
 import { 
-  ArrowLeft, Play, Settings as SettingsIcon, 
+  Play, Settings as SettingsIcon, 
   FlipHorizontal, Sun, Moon, Layout, Save, Timer
 } from 'lucide-react';
 import type { TeleprompterSettings } from '../types';
-import DBELogo from '../components/DBELogo';
+import AppShell from '../components/AppShell';
 import TeleprompterReader from '../components/teleprompter/TeleprompterReader';
 import {
   DEFAULT_TELEPROMPTER_SETTINGS,
@@ -30,7 +30,6 @@ interface CustomPreset {
 
 const Teleprompter: React.FC = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { presentations } = useStorage();
   const { showToast } = useToast();
 
@@ -96,18 +95,11 @@ const Teleprompter: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-dbe-darker text-white p-4 sm:p-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-      <header className="max-w-6xl mx-auto flex items-center justify-between mb-6 sm:mb-10">
-        <div className="flex items-center gap-3 sm:gap-4">
-          <button onClick={() => navigate('/')} className="btn-ghost p-2">
-            <ArrowLeft size={22} />
-          </button>
-          <DBELogo className="h-7 sm:h-8" />
-          <h1 className="text-xl sm:text-2xl font-bold ml-1 sm:ml-2">Teleprompter</h1>
-        </div>
-      </header>
-
-      <main className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
+    <AppShell
+      title="Teleprompter"
+      subtitle="Selecione uma campanha e ajuste a leitura antes de gravar."
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
         {/* Seleção e Preview */}
         <div className="lg:col-span-2 space-y-6">
           <section className="card p-6">
@@ -358,8 +350,8 @@ const Teleprompter: React.FC = () => {
             </div>
           </section>
         </div>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 };
 

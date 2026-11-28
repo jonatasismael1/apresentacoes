@@ -12,18 +12,18 @@ export default {
           green: '#4BB65B',
           navy: '#235183',
           deepGreen: '#008743',
-          dark: '#000000',
-          darker: '#0A0A0A',
-          gray: '#1F1F1F',
+          dark: '#121216',
+          darker: '#09090B',
+          gray: '#1C1C22',
           lightGray: '#F5F5F5',
         }
       },
       fontFamily: {
-        sans: ['Inter', 'sans-serif'],
-        display: ['Montserrat', 'sans-serif'], // Usando Montserrat como alternativa ao Loos Wide
+        sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        display: ['Outfit', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
       },
     },
   },
   plugins: [],
 }
-

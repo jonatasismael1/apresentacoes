@@ -393,7 +393,7 @@ const Editor: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-screen bg-dbe-darker">
+    <div className="flex flex-col min-h-[100dvh] lg:h-[100dvh] bg-dbe-darker">
       {/* Header */}
       <header className="min-h-16 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2 px-3 py-2 md:px-6 bg-dbe-dark shrink-0">
         <div className="flex min-w-0 items-center gap-2 md:gap-4">
@@ -451,22 +451,24 @@ const Editor: React.FC = () => {
       <main className="flex flex-1 overflow-hidden">
         {/* Sidebar / Form */}
         <div className={`flex flex-col w-full lg:w-[450px] border-r border-zinc-800 bg-dbe-dark shrink-0 ${showPreview ? 'hidden lg:flex' : 'flex'}`}>
-          <div className="flex border-b border-zinc-800">
-            <button 
-              onClick={() => setActiveTab('dados')}
-              className={`flex-1 py-4 text-sm font-bold uppercase tracking-wider transition-colors ${activeTab === 'dados' ? 'text-dbe-blue border-b-2 border-dbe-blue' : 'text-zinc-500'}`}
-            >
-              Dados Gerais
-            </button>
-            <button 
-              onClick={() => setActiveTab('roteiros')}
-              className={`flex-1 py-4 text-sm font-bold uppercase tracking-wider transition-colors ${activeTab === 'roteiros' ? 'text-dbe-blue border-b-2 border-dbe-blue' : 'text-zinc-500'}`}
-            >
-              Roteiros ({formData.scripts.length})
-            </button>
+          <div className="p-3 border-b border-zinc-800/80 bg-[#0D0D11]">
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-zinc-900 border border-zinc-800/80">
+              <button 
+                onClick={() => setActiveTab('dados')}
+                className={`py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'dados' ? 'bg-dbe-blue text-white' : 'text-zinc-400 hover:text-white'}`}
+              >
+                Dados Gerais
+              </button>
+              <button 
+                onClick={() => setActiveTab('roteiros')}
+                className={`py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'roteiros' ? 'bg-dbe-blue text-white' : 'text-zinc-400 hover:text-white'}`}
+              >
+                Roteiros ({formData.scripts.length})
+              </button>
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-6 pb-[calc(2rem+env(safe-area-inset-bottom))] custom-scrollbar">
             {activeTab === 'dados' ? (
               <div className="space-y-6">
                 <div className="flex items-center justify-between text-xs px-3 py-2 rounded-lg border border-zinc-800 bg-zinc-950">
