@@ -36,6 +36,7 @@ const ViewPresentation: React.FC = () => {
   const { showToast } = useToast();
   const data = id ? getPresentation(id) : undefined;
   const [showExport, setShowExport] = useState(false);
+  const [showApprovalPanel, setShowApprovalPanel] = useState(false);
   const [comment, setComment] = useState('');
   const [exportOptions, setExportOptions] = useState<ExportOptions>(() =>
     normalizeExportOptions({ scriptIds: [] })
@@ -141,6 +142,15 @@ const ViewPresentation: React.FC = () => {
         <button onClick={() => handleDuplicate()} className="p-2 hover:bg-zinc-800 rounded-full text-zinc-400 hover:text-white transition-all shrink-0" title="Duplicar">
           <FileCode size={18} />
         </button>
+        <button onClick={() => setShowApprovalPanel(prev => !prev)} className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs sm:text-sm font-medium transition-all shrink-0 ${showApprovalPanel ? 'bg-dbe-blue/20 text-dbe-blue' : 'hover:bg-zinc-800 text-zinc-300 hover:text-white'}`}>
+          <MessageSquare size={18} />
+          <span className="hidden sm:inline">Aprovação</span>
+          {(data.comments?.length || 0) > 0 && (
+            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-dbe-blue text-white">
+              {data.comments?.length}
+            </span>
+          )}
+        </button>
         <button onClick={() => navigate(`/editar/${id}`)} className="p-2 hover:bg-zinc-800 rounded-full text-zinc-400 hover:text-white transition-all shrink-0" title="Editar">
           <Edit2 size={18} />
         </button>
@@ -159,31 +169,48 @@ const ViewPresentation: React.FC = () => {
         </div>
       </div>
 
-      <div className="fixed top-24 right-6 z-40 w-72 bg-zinc-900/90 border border-zinc-800 rounded-xl p-4 shadow-2xl backdrop-blur no-print hidden xl:block">
-        <div className="flex items-center justify-between mb-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Aprovação</span>
-          <span className="text-xs text-dbe-blue font-bold">{PRESENTATION_STATUS_LABELS[data.approvalStatus || 'sent']}</span>
+      {showApprovalPanel && (
+        <div className="fixed top-28 sm:top-20 right-3 left-3 sm:left-auto sm:right-6 z-40 sm:w-80 bg-zinc-900/95 border border-zinc-800 rounded-2xl p-4 shadow-2xl backdrop-blur-xl no-print">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-zinc-400">Aprovação e Comentários</span>
+            <button onClick={() => setShowApprovalPanel(false)} className="btn-ghost p-1 rounded-full">
+              <X size={16} />
+            </button>
+          </div>
+          <select
+            value={data.approvalStatus || 'sent'}
+            onChange={event => handleStatus(event.target.value as ApprovalStatus)}
+            className="input-field mb-3 text-xs"
+          >
+            {PRESENTATION_STATUSES.map(status => (
+              <option key={status.value} value={status.value}>{status.label}</option>
+            ))}
+          </select>
+          <textarea
+            value={comment}
+            onChange={event => setComment(event.target.value)}
+            className="input-field text-xs min-h-20"
+            placeholder="Comentário de aprovação ou ajuste..."
+          />
+          <button onClick={handleComment} disabled={!comment.trim()} className="btn-primary w-full mt-2 text-xs py-2.5">
+            <MessageSquare size={13} />
+            Registrar comentário
+          </button>
+          {data.comments && data.comments.length > 0 && (
+            <div className="mt-3 pt-3 border-t border-zinc-800 max-h-40 overflow-y-auto space-y-2">
+              {data.comments.map(c => (
+                <div key={c.id} className="text-xs bg-zinc-950 border border-zinc-800 rounded-lg p-2">
+                  <div className="flex justify-between text-[10px] text-zinc-500 mb-1">
+                    <span className="font-bold text-zinc-300">{c.author}</span>
+                    <span>{new Date(c.createdAt).toLocaleDateString('pt-BR')}</span>
+                  </div>
+                  <p className="text-zinc-300">{c.message}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        <select
-          value={data.approvalStatus || 'sent'}
-          onChange={event => handleStatus(event.target.value as ApprovalStatus)}
-          className="input-field mb-3 text-xs"
-        >
-          {PRESENTATION_STATUSES.map(status => (
-            <option key={status.value} value={status.value}>{status.label}</option>
-          ))}
-        </select>
-        <textarea
-          value={comment}
-          onChange={event => setComment(event.target.value)}
-          className="input-field text-xs min-h-20"
-          placeholder="Comentário de aprovação ou ajuste..."
-        />
-        <button onClick={handleComment} disabled={!comment.trim()} className="btn-primary w-full mt-2 text-xs py-2">
-          <MessageSquare size={13} />
-          Registrar comentário
-        </button>
-      </div>
+      )}
 
       <div className="pt-28 sm:pt-24">
         <PresentationPreview data={data} />

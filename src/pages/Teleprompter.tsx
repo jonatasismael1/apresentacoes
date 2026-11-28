@@ -96,14 +96,14 @@ const Teleprompter: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-dbe-darker text-white p-6">
-      <header className="max-w-6xl mx-auto flex items-center justify-between mb-12">
-        <div className="flex items-center gap-4">
-          <button onClick={() => navigate('/')} className="btn-ghost">
-            <ArrowLeft size={24} />
+    <div className="min-h-screen bg-dbe-darker text-white p-4 sm:p-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+      <header className="max-w-6xl mx-auto flex items-center justify-between mb-6 sm:mb-10">
+        <div className="flex items-center gap-3 sm:gap-4">
+          <button onClick={() => navigate('/')} className="btn-ghost p-2">
+            <ArrowLeft size={22} />
           </button>
-          <DBELogo className="h-8" />
-          <h1 className="text-2xl font-bold ml-4">Teleprompter</h1>
+          <DBELogo className="h-7 sm:h-8" />
+          <h1 className="text-xl sm:text-2xl font-bold ml-1 sm:ml-2">Teleprompter</h1>
         </div>
       </header>
 
@@ -162,10 +162,29 @@ const Teleprompter: React.FC = () => {
             </div>
           </section>
 
-          <section className="card p-6 h-[400px] flex flex-col">
-            <h2 className="text-lg font-bold mb-4">Preview do Texto</h2>
-            <div className="flex-1 bg-black/50 rounded-lg p-6 overflow-y-auto whitespace-pre-wrap font-sans text-lg text-zinc-400 border border-zinc-800">
-              {getCombinedText() || "Selecione uma campanha para visualizar o texto."}
+          <section className="card p-4 sm:p-6 h-[340px] sm:h-[420px] flex flex-col">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg font-bold">Preview do Texto</h2>
+              <span className="text-[11px] font-bold text-zinc-500">
+                {settings.fontSize}px · {settings.width}% · {settings.speed.toFixed(1)}x
+              </span>
+            </div>
+            <div
+              className="flex-1 rounded-lg p-5 overflow-y-auto border border-zinc-800 flex justify-center"
+              style={{ backgroundColor: settings.bgColor, color: settings.textColor }}
+            >
+              <div
+                className="whitespace-pre-wrap font-sans font-semibold"
+                style={{
+                  width: `${settings.width}%`,
+                  fontSize: `${Math.max(14, Math.round(settings.fontSize * 0.45))}px`,
+                  lineHeight: settings.lineHeight,
+                  textAlign: settings.textAlign || 'center',
+                  transform: settings.isMirrored ? 'scaleX(-1)' : undefined,
+                }}
+              >
+                {getCombinedText() || 'Selecione uma campanha para visualizar o texto.'}
+              </div>
             </div>
           </section>
         </div>

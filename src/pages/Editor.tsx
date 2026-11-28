@@ -18,7 +18,7 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import type { DropResult } from '@hello-pangea/dnd';
 import { SCRIPT_TEMPLATES } from '../constants/scriptTemplates';
 import { PRESENTATION_STATUSES } from '../constants/presentationStatus';
-import { FORMAT_OPTIONS, THEME_OPTIONS, TONE_OPTIONS } from '../constants/scriptOptions';
+import { FORMAT_OPTIONS, RESPONSIBLE_OPTIONS, THEME_OPTIONS, TONE_OPTIONS } from '../constants/scriptOptions';
 
 const Editor: React.FC = () => {
   const { id } = useParams();
@@ -77,13 +77,6 @@ const Editor: React.FC = () => {
     Array.from(new Set([
       ...clientProfiles.map(c => c.segment),
       ...presentations.map(p => p.clientSegment),
-    ].filter(Boolean))).sort()
-  ), [clientProfiles, presentations]);
-
-  const responsibleSuggestions = useMemo(() => (
-    Array.from(new Set([
-      ...clientProfiles.map(c => c.defaultResponsible || ''),
-      ...presentations.map(p => p.responsible),
     ].filter(Boolean))).sort()
   ), [clientProfiles, presentations]);
 
@@ -684,20 +677,25 @@ const Editor: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-4">
                     <div className="group">
                       <label className="label">Responsável DBE</label>
-                      <input 
-                        name="responsible"
-                        list="dbe-responsible-suggestions"
-                        value={formData.responsible}
-                        onChange={handleInputChange}
-                        className="input-field"
-                        placeholder="Nome do consultor"
-                      />
-                      <datalist id="dbe-responsible-suggestions">
-                        {responsibleSuggestions.map(resp => <option key={resp} value={resp} />)}
-                      </datalist>
+                      <div className="flex flex-wrap gap-1.5">
+                        {RESPONSIBLE_OPTIONS.map(resp => (
+                          <button
+                            type="button"
+                            key={resp}
+                            onClick={() => setFormData(p => ({ ...p, responsible: resp }))}
+                            className={`px-3 py-2 rounded-lg text-xs font-bold border transition-all min-h-[38px] ${
+                              formData.responsible === resp
+                                ? 'border-dbe-blue bg-dbe-blue/15 text-dbe-blue'
+                                : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            {resp}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     <div className="group">
                       <label className="label">Data</label>
@@ -818,11 +816,24 @@ const Editor: React.FC = () => {
                                     <div className="flex items-center gap-2">
                                       <div 
                                         {...provided.dragHandleProps}
-                                        className="cursor-grab active:cursor-grabbing p-1 hover:bg-zinc-800 rounded text-zinc-500"
+                                        className="cursor-grab active:cursor-grabbing p-1.5 hover:bg-zinc-800 rounded text-zinc-500"
                                       >
                                         <GripVertical size={16} />
                                       </div>
-                                      <span className="text-xs font-bold bg-zinc-800 px-2 py-1 rounded text-zinc-400">#{index + 1}</span>
+                                      <span className="text-xs font-bold bg-zinc-800 px-2 py-1 rounded text-zinc-300">#{index + 1}</span>
+                                      {(() => {
+                                        const words = [script.hook, script.development, script.cta]
+                                          .join(' ')
+                                          .trim()
+                                          .split(/\s+/)
+                                          .filter(Boolean).length;
+                                        const seconds = Math.round((words / 150) * 60);
+                                        return words > 0 ? (
+                                          <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 border border-zinc-800 px-2 py-0.5 rounded-full">
+                                            {words} pal · ~{seconds}s
+                                          </span>
+                                        ) : null;
+                                      })()}
                                     </div>
                                     <div className="flex gap-1">
                                       <button onClick={() => toggleScriptCollapsed(script.id)} className="btn-ghost p-1">
@@ -862,24 +873,33 @@ const Editor: React.FC = () => {
                                       value={script.audience}
                                       onChange={(e) => updateScript(script.id, { audience: e.target.value })}
                                     />
-                                    <textarea 
-                                      placeholder="Gancho (Hook)" 
-                                      className="input-field text-xs min-h-[60px]"
-                                      value={script.hook}
-                                      onChange={(e) => updateScript(script.id, { hook: e.target.value })}
-                                    />
-                                    <textarea 
-                                      placeholder="Desenvolvimento" 
-                                      className="input-field text-xs min-h-[80px]"
-                                      value={script.development}
-                                      onChange={(e) => updateScript(script.id, { development: e.target.value })}
-                                    />
-                                    <input 
-                                      placeholder="CTA" 
-                                      className="input-field py-1 px-2 text-xs font-bold"
-                                      value={script.cta}
-                                      onChange={(e) => updateScript(script.id, { cta: e.target.value })}
-                                    />
+                                    <div className="border-l-2 border-dbe-blue pl-2.5">
+                                      <span className="block text-[10px] font-bold uppercase tracking-wider text-dbe-blue mb-1">Gancho (Hook)</span>
+                                      <textarea 
+                                        placeholder="Frase inicial para prender atenção" 
+                                        className="input-field text-xs min-h-[60px]"
+                                        value={script.hook}
+                                        onChange={(e) => updateScript(script.id, { hook: e.target.value })}
+                                      />
+                                    </div>
+                                    <div className="border-l-2 border-zinc-700 pl-2.5">
+                                      <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Desenvolvimento</span>
+                                      <textarea 
+                                        placeholder="Corpo do roteiro" 
+                                        className="input-field text-xs min-h-[80px]"
+                                        value={script.development}
+                                        onChange={(e) => updateScript(script.id, { development: e.target.value })}
+                                      />
+                                    </div>
+                                    <div className="border-l-2 border-dbe-green pl-2.5">
+                                      <span className="block text-[10px] font-bold uppercase tracking-wider text-dbe-green mb-1">CTA</span>
+                                      <input 
+                                        placeholder="Chamada para ação" 
+                                        className="input-field py-1.5 px-2 text-xs font-bold"
+                                        value={script.cta}
+                                        onChange={(e) => updateScript(script.id, { cta: e.target.value })}
+                                      />
+                                    </div>
                                     <textarea 
                                       placeholder="Observações de gravação" 
                                       className="input-field text-xs min-h-[40px] italic"

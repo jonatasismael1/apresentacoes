@@ -3,7 +3,7 @@ import { X, Plus, Edit2, Trash2, Building2, FilePlus2, Check } from 'lucide-reac
 import { motion, AnimatePresence } from 'framer-motion';
 import type { ClientProfile } from '../types';
 import LogoUpload from './LogoUpload';
-import { FORMAT_OPTIONS, TONE_OPTIONS } from '../constants/scriptOptions';
+import { FORMAT_OPTIONS, RESPONSIBLE_OPTIONS, TONE_OPTIONS } from '../constants/scriptOptions';
 
 interface ClientsModalProps {
   isOpen: boolean;
@@ -147,12 +147,16 @@ const ClientsModal: React.FC<ClientsModalProps> = ({
                     </div>
                     <div>
                       <label className="label">Responsável Padrão</label>
-                      <input
+                      <select
                         value={editing.defaultResponsible || ''}
                         onChange={e => setEditing({ ...editing, defaultResponsible: e.target.value })}
                         className="input-field"
-                        placeholder="Nome do consultor"
-                      />
+                      >
+                        <option value="">Selecionar responsável...</option>
+                        {RESPONSIBLE_OPTIONS.map(resp => (
+                          <option key={resp} value={resp}>{resp}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                 </div>

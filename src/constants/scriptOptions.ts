@@ -1,3 +1,9 @@
+export const RESPONSIBLE_OPTIONS = [
+  'Ismael Silva',
+  'Thayane Araújo',
+  'DBE Digital',
+] as const;
+
 export const FORMAT_OPTIONS = [
   'Reels',
   'Carrossel',

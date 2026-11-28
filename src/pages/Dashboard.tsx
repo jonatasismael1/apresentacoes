@@ -12,6 +12,7 @@ import {
   FileText,
   List,
   Monitor,
+  MoreVertical,
   Plus,
   RefreshCw,
   Search,
@@ -35,6 +36,14 @@ const SYNC_LABELS: Record<SyncStatus, string> = {
   synced: 'Sincronizado',
   pending: 'Pendente',
   error: 'Erro',
+};
+
+const STATUS_BADGE_CLASSES: Record<ApprovalStatus, string> = {
+  sent: 'bg-zinc-800 text-zinc-300 border border-zinc-700',
+  approved: 'bg-dbe-green/15 text-dbe-green border border-dbe-green/30',
+  revision: 'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30',
+  recorded: 'bg-dbe-blue/15 text-dbe-blue border border-dbe-blue/30',
+  finalized: 'bg-zinc-900 text-zinc-500 border border-zinc-800',
 };
 
 const Dashboard: React.FC = () => {
@@ -73,6 +82,17 @@ const Dashboard: React.FC = () => {
   const formats = useMemo(() => (
     Array.from(new Set(presentations.map(item => item.format).filter(Boolean))).sort()
   ), [presentations]);
+
+  const activeCounts = useMemo(() => {
+    const active = presentations.filter(item => !item.archivedAt);
+    return {
+      total: active.length,
+      sent: active.filter(i => (i.approvalStatus || 'sent') === 'sent').length,
+      revision: active.filter(i => i.approvalStatus === 'revision').length,
+      approved: active.filter(i => i.approvalStatus === 'approved').length,
+      recorded: active.filter(i => i.approvalStatus === 'recorded').length,
+    };
+  }, [presentations]);
 
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -227,13 +247,39 @@ const Dashboard: React.FC = () => {
         </div>
       </section>
 
-      <div className="mb-6 flex gap-2">
-        <button onClick={() => setTab('active')} className={`btn-secondary text-sm ${tab === 'active' ? 'text-dbe-blue bg-dbe-blue/10' : ''}`}>
-          Ativas ({presentations.filter(item => !item.archivedAt).length})
-        </button>
-        <button onClick={() => setTab('archived')} className={`btn-secondary text-sm ${tab === 'archived' ? 'text-dbe-blue bg-dbe-blue/10' : ''}`}>
-          Arquivadas ({presentations.filter(item => item.archivedAt).length})
-        </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2">
+          <button onClick={() => setTab('active')} className={`btn-secondary text-sm ${tab === 'active' ? 'text-dbe-blue bg-dbe-blue/10 border border-dbe-blue/30' : ''}`}>
+            Ativas ({presentations.filter(item => !item.archivedAt).length})
+          </button>
+          <button onClick={() => setTab('archived')} className={`btn-secondary text-sm ${tab === 'archived' ? 'text-dbe-blue bg-dbe-blue/10 border border-dbe-blue/30' : ''}`}>
+            Arquivadas ({presentations.filter(item => item.archivedAt).length})
+          </button>
+        </div>
+
+        {tab === 'active' && (
+          <div className="flex flex-wrap gap-1.5 w-full sm:w-auto overflow-x-auto pb-1">
+            {[
+              { key: 'all' as const, label: 'Todas', count: activeCounts.total },
+              { key: 'sent' as const, label: 'Enviadas', count: activeCounts.sent },
+              { key: 'revision' as const, label: 'Revisão', count: activeCounts.revision },
+              { key: 'approved' as const, label: 'Aprovadas', count: activeCounts.approved },
+              { key: 'recorded' as const, label: 'Gravadas', count: activeCounts.recorded },
+            ].map(item => (
+              <button
+                key={item.key}
+                onClick={() => setStatusFilter(prev => prev === item.key ? 'all' : item.key)}
+                className={`px-2.5 py-1.5 rounded-full text-xs font-bold border transition-all whitespace-nowrap ${
+                  statusFilter === item.key
+                    ? 'border-dbe-blue bg-dbe-blue/15 text-dbe-blue'
+                    : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-white'
+                }`}
+              >
+                {item.label} <span className="opacity-70 ml-0.5">{item.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {isLoading && presentations.length === 0 ? (
@@ -357,31 +403,102 @@ function PresentationCard({
   onRestore,
   onDelete,
 }: PresentationCardProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const accentColor = presentation.primaryColor || '#0090D0';
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.03 }}
-      className="card group"
+      className="card group relative overflow-visible"
     >
-      <div className="p-5">
+      <div className="h-1 w-full rounded-t-xl" style={{ backgroundColor: accentColor }} />
+      <div className="p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-dbe-green mb-1 block">
-              {presentation.clientSegment || 'Geral'}
-            </span>
-            <h3 className="text-lg font-bold text-white group-hover:text-dbe-blue transition-colors leading-tight">
-              {presentation.clientName}
-            </h3>
-            <p className="text-zinc-400 text-sm mt-1 line-clamp-2">{presentation.title}</p>
+          <div className="flex items-start gap-3 min-w-0">
+            {presentation.clientLogo ? (
+              <img
+                src={presentation.clientLogo}
+                alt={presentation.clientName}
+                className="w-10 h-10 rounded-lg object-contain bg-zinc-950 border border-zinc-800 p-1 shrink-0"
+              />
+            ) : (
+              <div
+                className="w-10 h-10 rounded-lg flex items-center justify-center font-black text-xs text-white shrink-0"
+                style={{ backgroundColor: accentColor }}
+              >
+                {(presentation.clientName || 'CL').slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-dbe-green block truncate">
+                {presentation.clientSegment || 'Geral'}
+              </span>
+              <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-dbe-blue transition-colors leading-tight truncate">
+                {presentation.clientName}
+              </h3>
+              <p className="text-zinc-400 text-xs sm:text-sm mt-0.5 line-clamp-2">{presentation.title}</p>
+            </div>
           </div>
-          <StatusBadges presentation={presentation} syncStatus={syncStatus} />
+
+          <div className="flex items-start gap-1 shrink-0">
+            <StatusBadges presentation={presentation} syncStatus={syncStatus} />
+            <div className="relative">
+              <button
+                onClick={() => setMenuOpen(prev => !prev)}
+                className="btn-ghost p-2 rounded-lg"
+                title="Mais ações"
+                aria-label="Mais ações"
+              >
+                <MoreVertical size={16} />
+              </button>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
+                  <div className="absolute right-0 mt-1 w-44 rounded-xl bg-zinc-900 border border-zinc-800 shadow-2xl py-1 z-20">
+                    <button
+                      onClick={() => { setMenuOpen(false); onDuplicate(); }}
+                      className="w-full px-3 py-2.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 flex items-center gap-2"
+                    >
+                      <Copy size={14} />
+                      Duplicar
+                    </button>
+                    {presentation.archivedAt ? (
+                      <button
+                        onClick={() => { setMenuOpen(false); onRestore(); }}
+                        className="w-full px-3 py-2.5 text-left text-xs text-dbe-green hover:bg-zinc-800 flex items-center gap-2"
+                      >
+                        <ArchiveRestore size={14} />
+                        Restaurar
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => { setMenuOpen(false); onArchive(); }}
+                        className="w-full px-3 py-2.5 text-left text-xs text-zinc-300 hover:bg-zinc-800 flex items-center gap-2"
+                      >
+                        <Archive size={14} />
+                        Arquivar
+                      </button>
+                    )}
+                    <button
+                      onClick={() => { setMenuOpen(false); onDelete(); }}
+                      className="w-full px-3 py-2.5 text-left text-xs text-red-400 hover:bg-red-500/10 flex items-center gap-2"
+                    >
+                      <Trash2 size={14} />
+                      Excluir
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 text-xs text-zinc-500 mb-4">
+        <div className="grid grid-cols-3 gap-2 text-xs text-zinc-500 mb-3">
           <Metric label="Roteiros" value={String(presentation.scripts.length)} />
-          <Metric label="Atualizado" value={formatDate(presentation.updatedAt || presentation.createdAt)} />
-          <Metric label="Criado" value={formatDate(presentation.createdAt)} />
+          <Metric label="Formato" value={presentation.format || 'Reels'} />
+          <Metric label="Editado" value={formatDate(presentation.updatedAt || presentation.createdAt)} />
         </div>
 
         <label className="block mb-3">
@@ -389,7 +506,7 @@ function PresentationCard({
           <select
             value={presentation.approvalStatus || 'sent'}
             onChange={event => onStatusChange(event.target.value as ApprovalStatus)}
-            className="input-field mt-1 py-2 text-xs"
+            className="input-field mt-1 py-2 text-xs min-h-[38px]"
           >
             {PRESENTATION_STATUSES.map(status => (
               <option key={status.value} value={status.value}>{status.label}</option>
@@ -397,49 +514,19 @@ function PresentationCard({
           </select>
         </label>
 
-        <div className="grid grid-cols-2 gap-2 mb-3">
-          <button onClick={onView} className="btn-secondary py-2 text-xs">
+        <div className="grid grid-cols-3 gap-2">
+          <button onClick={onView} className="btn-secondary py-2.5 text-xs min-h-[42px]">
             <Eye size={14} />
-            Visualizar
+            <span className="truncate">Ver</span>
           </button>
-          <button onClick={onEdit} className="btn-primary py-2 text-xs">
+          <button onClick={onEdit} className="btn-primary py-2.5 text-xs min-h-[42px]">
             <Edit2 size={14} />
-            Editar
+            <span className="truncate">Editar</span>
           </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button onClick={onTeleprompter} className="btn-ghost px-2 py-2 border border-zinc-800 text-[11px]" title="Teleprompter">
+          <button onClick={onTeleprompter} className="btn-secondary py-2.5 text-xs min-h-[42px] border border-zinc-800" title="Teleprompter">
             <Monitor size={14} />
-            <span>Teleprompter</span>
+            <span className="truncate">Ler</span>
           </button>
-          <button onClick={onDuplicate} className="btn-ghost px-2 py-2 border border-zinc-800 text-[11px]" title="Duplicar">
-            <Copy size={14} />
-            <span>Duplicar</span>
-          </button>
-          {presentation.archivedAt ? (
-            <>
-              <button onClick={onRestore} className="btn-ghost px-2 py-2 border border-zinc-800 text-[11px] text-dbe-green" title="Restaurar">
-                <ArchiveRestore size={14} />
-                <span>Restaurar</span>
-              </button>
-              <button onClick={onDelete} className="btn-ghost px-2 py-2 border border-zinc-800 text-[11px] hover:text-red-400" title="Excluir definitivamente">
-                <Trash2 size={14} />
-                <span>Excluir</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button onClick={onDelete} className="btn-ghost px-2 py-2 border border-zinc-800 text-[11px] hover:text-red-400" title="Excluir">
-                <Trash2 size={14} />
-                <span>Excluir</span>
-              </button>
-              <button onClick={onArchive} className="btn-ghost px-2 py-2 border border-zinc-800 text-[11px]" title="Arquivar">
-                <Archive size={14} />
-                <span>Arquivar</span>
-              </button>
-            </>
-          )}
         </div>
       </div>
     </motion.div>
@@ -514,11 +601,11 @@ function StatusBadges({ presentation, syncStatus }: { presentation: Presentation
   const approval = presentation.approvalStatus || 'sent';
   return (
     <div className="flex flex-col items-end gap-1">
-      <span className="text-[10px] px-2 py-1 rounded-full bg-zinc-800 text-zinc-300 font-bold">
+      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${STATUS_BADGE_CLASSES[approval]}`}>
         {PRESENTATION_STATUS_LABELS[approval]}
       </span>
-      {syncStatus && (
-        <span className="text-[10px] px-2 py-1 rounded-full bg-dbe-blue/10 text-dbe-blue font-bold">
+      {syncStatus && syncStatus !== 'synced' && (
+        <span className="text-[10px] px-2 py-0.5 rounded-full bg-dbe-blue/10 text-dbe-blue font-bold">
           {SYNC_LABELS[syncStatus]}
         </span>
       )}
