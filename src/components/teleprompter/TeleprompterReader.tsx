@@ -98,7 +98,6 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
 
   const pausePlayback = useCallback(() => {
     setIsPlaying(false);
-    setShowControls(true);
   }, []);
 
   const handleToggleControls = useCallback(() => {

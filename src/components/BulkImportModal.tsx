@@ -73,16 +73,18 @@ Clique no link da bio e fale com a DBE.`,
 const HEADER_REGEX = /^(?:#{1,4}\s*)?(?:\*{1,2})?(?:Roteiro|Cena|V[ií]deo|Post|Conte[uú]do)\s+(\d+)(?:\s*[:\-–—]\s*(.+?))?(?:\*{1,2})?\s*$/i;
 const DIVIDER_REGEX = /^(?:---+|===+)\s*$/;
 
+const SINGLE_LINE_KEYS = new Set<ScriptFieldKey>(['title', 'theme', 'audience', 'tone', 'referenceLink']);
+
 const LABEL_PATTERNS: Array<{ key: ScriptFieldKey; regex: RegExp }> = [
-  { key: 'title', regex: /^(?:#{1,4}\s*)?(?:\*{1,2})?(?:t[ií]tulo|assunto|nome)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'theme', regex: /^(?:\*{1,2})?(?:tema|pilar)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'audience', regex: /^(?:\*{1,2})?(?:p[uú]blico(?:-alvo)?|audi[eê]ncia)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'tone', regex: /^(?:\*{1,2})?(?:tom|tonalidade|tom de voz)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'hook', regex: /^(?:\*{1,2})?(?:gancho|hook|abertura|chamada inicial)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'development', regex: /^(?:\*{1,2})?(?:desenvolvimento|corpo|roteiro|conte[uú]do|meio)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'cta', regex: /^(?:\*{1,2})?(?:cta|chamada para a[cç][aã]o|fechamento|conclus[aã]o)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'notes', regex: /^(?:\*{1,2})?(?:observa[cç][oõ]es|obs|notas|visual|dire[cç][aã]o)(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'referenceLink', regex: /^(?:\*{1,2})?(?:refer[eê]ncia|link(?: de refer[eê]ncia)?)(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'title', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:t[ií]tulo|assunto|nome)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'theme', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:tema|pilar)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'audience', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:p[uú]blico(?:-alvo)?|audi[eê]ncia)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'tone', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:tom|tonalidade|tom de voz)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'hook', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:gancho|hook|abertura|chamada inicial)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
+  { key: 'development', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:desenvolvimento|corpo|roteiro|conte[uú]do|meio)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
+  { key: 'cta', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:cta|chamada para a[cç][aã]o|fechamento|conclus[aã]o)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
+  { key: 'notes', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:observa[cç][oõ]es|obs|notas|visual|dire[cç][aã]o)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
+  { key: 'referenceLink', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:refer[eê]ncia|link(?: de refer[eê]ncia)?)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
 ];
 
 function cleanMarkdown(text: string): string {
@@ -150,13 +152,14 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
       for (const { key, regex } of LABEL_PATTERNS) {
         const match = trimmed.match(regex);
         if (match) {
-          currentKey = key;
           if (key === 'hook' || key === 'development' || key === 'cta') {
             hasExplicitStructureLabels = true;
           }
           if (!extracted[key]) extracted[key] = [];
           const inlineValue = cleanMarkdown(match[1] || '');
           if (inlineValue) extracted[key]!.push(inlineValue);
+          // Campos de metadado curto (Título, Tema, Tom, Público, Link) não devem absorver os parágrafos seguintes
+          currentKey = SINGLE_LINE_KEYS.has(key) && inlineValue ? null : key;
           matchedLabel = true;
           break;
         }
@@ -164,8 +167,16 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
 
       if (matchedLabel) continue;
 
+      if (trimmed === '' && currentKey && SINGLE_LINE_KEYS.has(currentKey)) {
+        currentKey = null;
+        continue;
+      }
+
       if (currentKey) {
         extracted[currentKey]!.push(trimmed);
+        if (SINGLE_LINE_KEYS.has(currentKey) && trimmed !== '') {
+          currentKey = null;
+        }
       } else {
         unlabeledLines.push(rawLine);
       }
@@ -205,9 +216,17 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
       });
       if (currentParagraph.length > 0) paragraphs.push(currentParagraph.join('\n'));
 
+      // Se veio tudo em um único bloco sem linhas em branco, mas com 3+ linhas distintas, divide por linha
+      if (paragraphs.length === 1 && paragraphs[0].includes('\n')) {
+        const splitLines = paragraphs[0].split('\n').map(l => l.trim()).filter(Boolean);
+        if (splitLines.length >= 3) {
+          paragraphs.splice(0, 1, ...splitLines);
+        }
+      }
+
       if (paragraphs.length > 0) {
-        // Se não achou título e o 1º parágrafo é uma linha curta sem pontuação final, usa como título
-        if (!title && paragraphs.length >= 3 && !paragraphs[0].includes('\n') && paragraphs[0].length <= 70) {
+        // Se não achou título e o 1º parágrafo é curto sem quebra de linha, usa como título
+        if (!title && paragraphs.length >= 3 && !paragraphs[0].includes('\n') && paragraphs[0].length <= 80) {
           title = cleanMarkdown(paragraphs.shift()!);
         }
 
