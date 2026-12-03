@@ -70,56 +70,101 @@ Clique no link da bio e fale com a DBE.`,
   },
 ];
 
-const HEADER_REGEX = /^(?:#{1,4}\s*)?(?:\*{1,2})?(?:Roteiro|Cena|V[ií]deo|Post|Conte[uú]do)\s+(\d+)(?:\s*[:\-–—]\s*(.+?))?(?:\*{1,2})?\s*$/i;
+const PRIMARY_HEADER_REGEX = /^(?:#{1,4}\s*)?(?:\*{1,2})?(?:Roteiro|Epis[oó]dio|Ep\.?)\s+(\d+)(?:\s*[:\-–—]\s*(.+?))?(?:\*{1,2})?\s*$/i;
+const SECONDARY_HEADER_REGEX = /^(?:#{1,4}\s*)?(?:\*{1,2})?(?:Cena|V[ií]deo|Post|Conte[uú]do)\s+(\d+)(?:\s*[:\-–—]\s*(.+?))?(?:\*{1,2})?\s*$/i;
+const MARKDOWN_HEADING_REGEX = /^#{1,4}\s+(.+)$/;
 const DIVIDER_REGEX = /^(?:---+|===+)\s*$/;
 
 const SINGLE_LINE_KEYS = new Set<ScriptFieldKey>(['title', 'theme', 'audience', 'tone', 'referenceLink']);
+const PRESERVE_LABEL_FOR_NOTES = /^(?:elenco|dura[cç][aã]o|dire[cç][aã]o(?:\s+e\s+edi[cç][aã]o)?|edi[cç][aã]o|material\s+necess[aá]rio)/i;
 
-const LABEL_PATTERNS: Array<{ key: ScriptFieldKey; regex: RegExp }> = [
+const LABEL_PATTERNS: Array<{ key: ScriptFieldKey; regex: RegExp; keepPrefixInNotes?: boolean }> = [
   { key: 'title', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:t[ií]tulo|assunto|nome)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'theme', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:tema|pilar)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
+  { key: 'theme', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:tema|pilar|objetivo)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
   { key: 'audience', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:p[uú]blico(?:-alvo)?|audi[eê]ncia)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
   { key: 'tone', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:tom|tonalidade|tom de voz)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
-  { key: 'hook', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:gancho|hook|abertura|chamada inicial)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
+  { key: 'hook', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:gancho|hook|abertura|chamada inicial|texto na tela)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
   { key: 'development', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:desenvolvimento|corpo|roteiro|conte[uú]do|meio)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
   { key: 'cta', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:cta|chamada para a[cç][aã]o|fechamento|conclus[aã]o)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
-  { key: 'notes', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:observa[cç][oõ]es|obs|notas|visual|dire[cç][aã]o)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i },
+  { key: 'notes', regex: /^(?:[-•]\s*)?(?:#{1,4}\s*)?(?:\*{1,2})?(?:observa[cç][oõ]es|obs|notas|visual|dire[cç][aã]o(?:\s+e\s+edi[cç][aã]o)?|edi[cç][aã]o|elenco|dura[cç][aã]o|material\s+necess[aá]rio)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*(?::\s*(.*)|$)/i, keepPrefixInNotes: true },
   { key: 'referenceLink', regex: /^(?:[-•]\s*)?(?:\*{1,2})?(?:refer[eê]ncia|link(?: de refer[eê]ncia)?)(?:\s*\([^)]*\)|\s*\[[^\]]*\])?(?:\*{1,2})?\s*:\s*(.*)$/i },
 ];
 
 function cleanMarkdown(text: string): string {
   return text
-    .replace(/^\*{1,2}(.+?)\*{1,2}$/gm, '$1')
+    .replace(/&#x20;|&nbsp;/gi, ' ')
+    .replace(/\*{1,2}([^*]+?)\*{1,2}/g, '$1')
     .replace(/^#{1,4}\s+/gm, '')
+    .replace(/[ \t]+/g, ' ')
     .trim();
 }
 
 function splitScriptBlocks(rawText: string): Array<{ number: number; headerTitle: string; lines: string[] }> {
-  const allLines = rawText.replace(/\r\n/g, '\n').split('\n');
+  const allLines = rawText.replace(/\r\n/g, '\n').replace(/&#x20;|&nbsp;/gi, ' ').split('\n');
   const startIndices: Array<{ lineIndex: number; number: number; headerTitle: string }> = [];
 
+  // 1. Prioriza Roteiro X / Episódio X (não quebra por "CENA 1" dentro de um episódio)
   allLines.forEach((line, index) => {
-    const match = line.trim().match(HEADER_REGEX);
+    const match = line.trim().match(PRIMARY_HEADER_REGEX);
     if (match) {
+      const num = parseInt(match[1], 10);
+      let headerTitle = cleanMarkdown(match[2] || '');
+
+      // Se for "Episódio X" e houver um heading "## Série" logo acima, combina no título
+      if (/epis[oó]dio|ep\.?/i.test(line)) {
+        for (let back = index - 1; back >= Math.max(0, index - 3); back -= 1) {
+          const prev = allLines[back].trim();
+          if (!prev) continue;
+          const headingMatch = prev.match(MARKDOWN_HEADING_REGEX);
+          if (headingMatch) {
+            const seriesTitle = cleanMarkdown(headingMatch[1]);
+            headerTitle = headerTitle
+              ? `${seriesTitle} — Ep. ${match[1].padStart(2, '0')}: ${headerTitle}`
+              : `${seriesTitle} — Ep. ${match[1].padStart(2, '0')}`;
+          }
+          break;
+        }
+      }
+
       startIndices.push({
         lineIndex: index,
-        number: parseInt(match[1], 10),
-        headerTitle: cleanMarkdown(match[2] || ''),
+        number: num,
+        headerTitle,
       });
     }
   });
+
+  // 2. Se não encontrou Roteiro/Episódio, tenta Cena/Vídeo/Post/Conteúdo
+  if (startIndices.length === 0) {
+    allLines.forEach((line, index) => {
+      const match = line.trim().match(SECONDARY_HEADER_REGEX);
+      if (match) {
+        startIndices.push({
+          lineIndex: index,
+          number: parseInt(match[1], 10),
+          headerTitle: cleanMarkdown(match[2] || ''),
+        });
+      }
+    });
+  }
 
   if (startIndices.length > 0) {
     return startIndices.map(({ lineIndex, number, headerTitle }, index) => {
       const endIndex = index + 1 < startIndices.length ? startIndices[index + 1].lineIndex : allLines.length;
       const lines = allLines
         .slice(lineIndex + 1, endIndex)
-        .filter(line => !DIVIDER_REGEX.test(line.trim()));
+        .filter(line => !DIVIDER_REGEX.test(line.trim()))
+        // Remove heading "## Série" pertencente ao próximo episódio no final do bloco atual
+        .filter((line, offset, arr) => {
+          if (index + 1 >= startIndices.length) return true;
+          const isNearEnd = offset >= arr.length - 3;
+          return !(isNearEnd && MARKDOWN_HEADING_REGEX.test(line.trim()));
+        });
       return { number, headerTitle, lines };
     });
   }
 
-  // Sem cabeçalho "Roteiro X": tenta separar por divisores "---" ou "==="
+  // 3. Sem cabeçalho explícito: separa por divisores "---" ou "==="
   const blocks: string[][] = [[]];
   allLines.forEach(line => {
     if (DIVIDER_REGEX.test(line.trim())) {
@@ -144,12 +189,28 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
     const unlabeledLines: string[] = [];
     let currentKey: ScriptFieldKey | null = null;
     let hasExplicitStructureLabels = false;
+    let enteredTrailingNotes = false;
 
-    for (const rawLine of lines) {
+    for (let i = 0; i < lines.length; i += 1) {
+      const rawLine = lines[i];
       const trimmed = rawLine.trim();
 
+      // Linha estilo "Campanha de Natal | 30 a 40 segundos" logo no início do roteiro
+      if (i <= 2 && !currentKey && trimmed.includes('|') && !trimmed.includes(':') && trimmed.length <= 80) {
+        const [left, right] = trimmed.split('|').map(part => cleanMarkdown(part));
+        if (left) {
+          if (!extracted.theme) extracted.theme = [];
+          extracted.theme.push(left);
+        }
+        if (right) {
+          if (!extracted.notes) extracted.notes = [];
+          extracted.notes.push(`Duração: ${right}`);
+        }
+        continue;
+      }
+
       let matchedLabel = false;
-      for (const { key, regex } of LABEL_PATTERNS) {
+      for (const { key, regex, keepPrefixInNotes } of LABEL_PATTERNS) {
         const match = trimmed.match(regex);
         if (match) {
           if (key === 'hook' || key === 'development' || key === 'cta') {
@@ -157,9 +218,21 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
           }
           if (!extracted[key]) extracted[key] = [];
           const inlineValue = cleanMarkdown(match[1] || '');
-          if (inlineValue) extracted[key]!.push(inlineValue);
-          // Campos de metadado curto (Título, Tema, Tom, Público, Link) não devem absorver os parágrafos seguintes
-          currentKey = SINGLE_LINE_KEYS.has(key) && inlineValue ? null : key;
+
+          if (key === 'notes' && keepPrefixInNotes && PRESERVE_LABEL_FOR_NOTES.test(cleanMarkdown(trimmed))) {
+            extracted.notes = extracted.notes || [];
+            extracted.notes.push(cleanMarkdown(trimmed));
+            // Direção/Edição/Material geralmente ficam no fim do roteiro; parágrafos extras seguintes ficam em notas
+            if (/dire[cç][aã]o|edi[cç][aã]o|material/i.test(trimmed)) {
+              enteredTrailingNotes = true;
+            }
+            // Elenco e Duração são metadados de 1 linha no topo: não engolem o roteiro
+            currentKey = /^(?:elenco|dura[cç][aã]o)/i.test(cleanMarkdown(trimmed)) ? null : 'notes';
+          } else {
+            if (inlineValue) extracted[key]!.push(inlineValue);
+            currentKey = SINGLE_LINE_KEYS.has(key) && inlineValue ? null : key;
+          }
+
           matchedLabel = true;
           break;
         }
@@ -167,13 +240,19 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
 
       if (matchedLabel) continue;
 
-      if (trimmed === '' && currentKey && SINGLE_LINE_KEYS.has(currentKey)) {
+      if (trimmed === '' && currentKey && (SINGLE_LINE_KEYS.has(currentKey) || currentKey === 'hook')) {
         currentKey = null;
         continue;
       }
 
+      if (enteredTrailingNotes && trimmed !== '') {
+        if (!extracted.notes) extracted.notes = [];
+        extracted.notes.push(cleanMarkdown(trimmed));
+        continue;
+      }
+
       if (currentKey) {
-        extracted[currentKey]!.push(trimmed);
+        extracted[currentKey]!.push(cleanMarkdown(trimmed));
         if (SINGLE_LINE_KEYS.has(currentKey) && trimmed !== '') {
           currentKey = null;
         }
@@ -217,13 +296,13 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
       }
     }
 
-    // Fallback posicional para o conteúdo que não veio com rótulos explícitos
-    if (!hasExplicitStructureLabels && unlabeledLines.some(l => l.trim() !== '')) {
+    // Fallback posicional para o conteúdo que não veio com rótulos explícitos (ex: esquetes e séries)
+    if (unlabeledLines.some(l => l.trim() !== '')) {
       const paragraphs: string[] = [];
       let currentParagraph: string[] = [];
 
       unlabeledLines.forEach(line => {
-        const t = line.trim();
+        const t = cleanMarkdown(line);
         if (t === '') {
           if (currentParagraph.length > 0) {
             paragraphs.push(currentParagraph.join('\n'));
@@ -235,7 +314,6 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
       });
       if (currentParagraph.length > 0) paragraphs.push(currentParagraph.join('\n'));
 
-      // Se veio tudo em um único bloco sem linhas em branco, mas com 3+ linhas distintas, divide por linha
       if (paragraphs.length === 1 && paragraphs[0].includes('\n')) {
         const splitLines = paragraphs[0].split('\n').map(l => l.trim()).filter(Boolean);
         if (splitLines.length >= 3) {
@@ -244,22 +322,25 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
       }
 
       if (paragraphs.length > 0) {
-        // Se não achou título e o 1º parágrafo é curto sem quebra de linha, usa como título
         if (!title && paragraphs.length >= 3 && !paragraphs[0].includes('\n') && paragraphs[0].length <= 80) {
-          title = cleanMarkdown(paragraphs.shift()!);
+          title = paragraphs.shift()!;
         }
 
-        if (!hook) hook = paragraphs[0] || '';
-        if (paragraphs.length === 2) {
-          // Com 2 parágrafos, se o 2º for longo, trata como desenvolvimento; se curto, como CTA
-          if (paragraphs[1].length > 140 && !development) {
-            development = paragraphs[1];
-          } else if (!cta) {
-            cta = paragraphs[1];
+        if (hasExplicitStructureLabels && !development && paragraphs.length > 0) {
+          // Ex: já pegou "Texto na tela:" como Gancho, e o resto são falas/cenas do roteiro
+          development = paragraphs.join('\n\n');
+        } else if (!hasExplicitStructureLabels) {
+          if (!hook) hook = paragraphs[0] || '';
+          if (paragraphs.length === 2) {
+            if (paragraphs[1].length > 140 && !development) {
+              development = paragraphs[1];
+            } else if (!cta) {
+              cta = paragraphs[1];
+            }
+          } else if (paragraphs.length > 2) {
+            if (!development) development = paragraphs.slice(1, -1).join('\n\n');
+            if (!cta) cta = paragraphs[paragraphs.length - 1];
           }
-        } else if (paragraphs.length > 2) {
-          if (!development) development = paragraphs.slice(1, -1).join('\n\n');
-          if (!cta) cta = paragraphs[paragraphs.length - 1];
         }
       }
     }
@@ -365,7 +446,7 @@ const BulkImportModal: React.FC<BulkImportModalProps> = ({ isOpen, onClose, onIm
             {step === 1 ? (
               <div className="space-y-4">
                 <p className="text-zinc-400 text-sm">
-                  Cole um ou vários roteiros. O sistema reconhece rótulos (<code className="bg-zinc-800 px-1 rounded text-zinc-200">Título:</code>, <code className="bg-zinc-800 px-1 rounded text-zinc-200">Gancho:</code>, <code className="bg-zinc-800 px-1 rounded text-zinc-200">Desenvolvimento:</code>, <code className="bg-zinc-800 px-1 rounded text-zinc-200">CTA:</code>) ou separa automaticamente por parágrafos e divisores <code className="bg-zinc-800 px-1 rounded text-zinc-200">---</code>.
+                  Cole um ou vários roteiros (inclusive séries com <code className="bg-zinc-800 px-1 rounded text-zinc-200">Episódio X</code>, esquetes com elenco/falas ou roteiros com <code className="bg-zinc-800 px-1 rounded text-zinc-200">Gancho:</code>, <code className="bg-zinc-800 px-1 rounded text-zinc-200">Desenvolvimento</code> e <code className="bg-zinc-800 px-1 rounded text-zinc-200">CTA:</code>).
                 </p>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
