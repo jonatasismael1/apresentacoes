@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { 
-  X, Play, Pause, RotateCcw, Plus, Minus, 
+import {
+  X, Play, Pause, RotateCcw, Plus, Minus,
   Maximize2, Minimize2, FlipHorizontal, Eye, EyeOff, Smartphone
 } from 'lucide-react';
 import type { TeleprompterSettings } from '../../types';
@@ -25,7 +25,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
   const [isRotatedCSS, setIsRotatedCSS] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [maxScroll, setMaxScroll] = useState(1);
-  
+
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<number>(0);
@@ -229,13 +229,13 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
   useTeleprompterKeys({
     active: true,
     containerRef,
-    onScrollUp:         handleScrollUp,
-    onScrollDown:       handleScrollDown,
-    onSpeedDown:        handleSpeedDown,
-    onSpeedUp:          handleSpeedUp,
-    onTogglePlayPause:  handleTogglePlay,
-    onReset:            handleReset,
-    onToggleMirror:     handleToggleMirror,
+    onScrollUp: handleScrollUp,
+    onScrollDown: handleScrollDown,
+    onSpeedDown: handleSpeedDown,
+    onSpeedUp: handleSpeedUp,
+    onTogglePlayPause: handleTogglePlay,
+    onReset: handleReset,
+    onToggleMirror: handleToggleMirror,
     onToggleFullscreen: toggleFullscreen,
   });
 
@@ -264,12 +264,12 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
   };
 
   return (
-    <div 
+    <div
       ref={containerRef}
       tabIndex={-1}
       className={`fixed z-50 flex flex-col select-none overflow-hidden outline-none ${!isRotatedCSS ? 'inset-0' : ''}`}
-      style={{ 
-        backgroundColor: settings.bgColor, 
+      style={{
+        backgroundColor: settings.bgColor,
         color: settings.textColor,
         ...(isRotatedCSS ? {
           width: '100vh',
@@ -306,7 +306,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
       </div>
 
       {/* Área do Texto */}
-      <div 
+      <div
         className="flex-1 flex flex-col items-center overflow-hidden cursor-pointer touch-none"
         onClick={() => {
           if (touchStartY.current === null) {
@@ -317,9 +317,9 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        <div 
+        <div
           ref={scrollRef}
-          style={{ 
+          style={{
             width: `${settings.width}%`,
             fontSize: `${settings.fontSize}px`,
             lineHeight: settings.lineHeight,
@@ -333,9 +333,9 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
           className="whitespace-pre-wrap font-sans"
         >
           {text}
-          
+
           <div className="mt-32 pb-[50vh] flex justify-center w-full">
-            <button 
+            <button
               onClick={onExit}
               className="px-8 py-4 bg-zinc-900 border border-zinc-800 text-zinc-500 rounded-full text-sm font-bold uppercase tracking-widest hover:bg-zinc-800 hover:text-white transition-all shadow-xl shadow-black/50"
             >
@@ -348,14 +348,14 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
       {/* Controles Flutuantes */}
       <AnimatePresence>
         {showControls && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: 50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 50 }}
             className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-3 z-20 w-auto max-w-[95vw]"
           >
             <div className="flex flex-wrap justify-center items-center gap-1.5 sm:gap-3 bg-zinc-900/95 backdrop-blur-xl p-2 sm:p-2 rounded-2xl border border-zinc-800 shadow-2xl">
-              <button 
+              <button
                 onClick={handleReset}
                 className="p-2 sm:p-3 hover:bg-zinc-800 rounded-full transition-colors text-zinc-400 hover:text-white"
                 title="Reiniciar (R)"
@@ -365,7 +365,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
 
               <div className="w-[1px] h-6 sm:h-8 bg-zinc-800 mx-0.5" />
 
-              <button 
+              <button
                 onClick={handleSpeedDown}
                 className="p-2 sm:p-3 hover:bg-zinc-800 rounded-full transition-colors text-zinc-400 hover:text-white"
                 title="Diminuir velocidade (←)"
@@ -373,14 +373,14 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
                 <Minus size={18} />
               </button>
 
-              <button 
+              <button
                 onClick={handleTogglePlay}
                 className="w-12 h-12 sm:w-14 sm:h-14 bg-dbe-blue hover:bg-blue-600 rounded-full flex items-center justify-center text-white transition-all active:scale-90 shadow-lg shadow-dbe-blue/40"
               >
                 {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="ml-1" />}
               </button>
 
-              <button 
+              <button
                 onClick={handleSpeedUp}
                 className="p-2 sm:p-3 hover:bg-zinc-800 rounded-full transition-colors text-zinc-400 hover:text-white"
                 title="Aumentar velocidade (→)"
@@ -390,7 +390,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
 
               <div className="w-[1px] h-6 sm:h-8 bg-zinc-800 mx-0.5" />
 
-              <button 
+              <button
                 onClick={handleToggleMirror}
                 className={`p-2 sm:p-3 rounded-full transition-colors ${settings.isMirrored ? 'text-dbe-blue bg-dbe-blue/10' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
                 title="Espelhar (M)"
@@ -398,7 +398,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
                 <FlipHorizontal size={18} />
               </button>
 
-              <button 
+              <button
                 onClick={toggleFullscreen}
                 className="p-2 sm:p-3 hover:bg-zinc-800 rounded-full transition-colors text-zinc-400 hover:text-white"
                 title="Tela Cheia (F)"
@@ -406,7 +406,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
                 {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
               </button>
 
-              <button 
+              <button
                 onClick={handleToggleRotation}
                 className={`p-2 sm:p-3 rounded-full transition-colors ${isRotatedCSS ? 'text-dbe-blue bg-dbe-blue/10' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
                 title="Girar Tela (Fallback)"
@@ -414,7 +414,7 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
                 <Smartphone size={18} className={isRotatedCSS ? 'rotate-90' : ''} />
               </button>
 
-              <button 
+              <button
                 onClick={onExit}
                 className="p-2 sm:p-3 hover:bg-red-500/20 hover:text-red-500 rounded-full transition-colors text-zinc-400"
               >
@@ -431,13 +431,12 @@ const TeleprompterReader: React.FC<Props> = ({ text, settings, onExit, updateSet
       </AnimatePresence>
 
       {/* Botão de Visibilidade dos Controles */}
-      <button 
+      <button
         onClick={handleToggleControls}
-        className={`absolute bottom-4 right-4 sm:bottom-8 sm:right-8 p-4 rounded-full transition-all duration-300 z-20 backdrop-blur-md ${
-          showControls
+        className={`absolute bottom-4 right-4 sm:bottom-8 sm:right-8 p-4 rounded-full transition-all duration-300 z-20 backdrop-blur-md ${showControls
             ? 'bg-zinc-900/70 text-zinc-300 hover:text-white opacity-100'
             : 'bg-zinc-900/20 text-zinc-500 opacity-15 hover:opacity-90'
-        }`}
+          }`}
         title={showControls ? 'Ocultar controles' : 'Mostrar controles'}
       >
         {showControls ? <EyeOff size={24} /> : <Eye size={24} />}

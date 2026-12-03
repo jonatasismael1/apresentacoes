@@ -198,6 +198,25 @@ function parseRawText(rawText: string): ParsedScriptPreview[] {
     const notes = joinField('notes');
     const referenceLink = joinField('referenceLink');
 
+    // Quando o texto veio só com o rótulo "Desenvolvimento" (sem "Gancho:" e sem "CTA:"),
+    // promove o 1º parágrafo para Gancho e o último para CTA.
+    if (!hook && !cta && development) {
+      const devParagraphs = development
+        .split(/\n\s*\n/)
+        .map(p => p.trim())
+        .filter(Boolean);
+
+      if (devParagraphs.length >= 3) {
+        hook = devParagraphs[0];
+        cta = devParagraphs[devParagraphs.length - 1];
+        development = devParagraphs.slice(1, -1).join('\n\n');
+      } else if (devParagraphs.length === 2) {
+        hook = devParagraphs[0];
+        cta = devParagraphs[1];
+        development = '';
+      }
+    }
+
     // Fallback posicional para o conteúdo que não veio com rótulos explícitos
     if (!hasExplicitStructureLabels && unlabeledLines.some(l => l.trim() !== '')) {
       const paragraphs: string[] = [];
